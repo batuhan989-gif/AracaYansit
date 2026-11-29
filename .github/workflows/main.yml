@@ -9,16 +9,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Zip'i ac
+        run: unzip -o "*.zip"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
       - uses: android-actions/setup-android@v3
       - name: Derle
+        working-directory: AracaYansit
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: AracaYansit-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: AracaYansit/app/build/outputs/apk/debug/app-debug.apk
