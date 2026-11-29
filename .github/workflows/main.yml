@@ -2,25 +2,67 @@ name: APK Derle
 
 on:
   push:
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Zip'i ac
-        run: unzip -o "*.zip"
+
+      # Proje zip olarak yüklendiyse aç; değilse depodaki dosyaları kullan.
+      - name: Projeyi hazirla
+        run: |
+          if ls *.zip >/dev/null 2>&1; then
+            unzip -o "*.zip"
+            echo "PROJ=AracaYansit" >> "$GITHUB_ENV"
+          else
+            echo "PROJ=." >> "$GITHUB_ENV"
+          fi
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
-      - name: Derle
-        working-directory: AracaYansit
+
+      - name: Imza anahtarini hazirla
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::KEYSTORE_BASE64 secret eklenmemis (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/aracayansit.jks"
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/aracayansit.jks" >> "$GITHUB_ENV"
+
+      - name: Derle
+        env:
+          KEYSTORE_PASSWORD: aracayansit2026
+          KEY_ALIAS: aracayansit
+          KEY_PASSWORD: aracayansit2026
+        run: |
+          cd "$PROJ"
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/AracaYansit.apk"
+
+      - name: Surum yayinla
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ github.event.head_commit.message }}
+        run: |
+          gh release create "v${{ github.run_number }}" AracaYansit.apk \
+            --repo "${{ github.repository }}" \
+            --title "Sürüm ${{ github.run_number }}" \
+            --notes "${NOTES:-Yeni sürüm}" \
+            --latest
+
       - uses: actions/upload-artifact@v4
         with:
           name: AracaYansit-apk
-          path: AracaYansit/app/build/outputs/apk/debug/app-debug.apk
+          path: AracaYansit.apk

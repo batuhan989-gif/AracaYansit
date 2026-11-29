@@ -79,3 +79,17 @@ Play Store dışından kurulan Android Auto uygulamaları ancak bu ayarla görü
 - `MirrorService.kt`: Ekran yakalama iznini tutan ön plan hizmeti ve bildirimi
 - `MainActivity.kt`: Telefondaki BAŞLAT/DURDUR ekranı
 - `car/CarMirrorService.kt`, `car/MirrorScreen.kt`: Android Auto tarafı
+
+## Güncellemeler (uygulama içinden)
+
+Her derlemede GitHub otomatik olarak yeni bir **sürüm (Release)** yayınlar. Uygulamadaki
+**GÜNCELLEMELERİ DENETLE** düğmesi yeni sürümü görürse **İNDİR VE KUR**'a dönüşür; dokununca APK iner ve kurulum penceresi açılır.
+
+Bunun çalışması için bir kez yapılacaklar:
+1. Depo **Public** olmalı (Settings → General → en alttaki *Danger Zone* → *Change visibility*).
+2. **KEYSTORE_BASE64** adlı secret eklenmeli (Settings → Secrets and variables → Actions → *New repository secret*),
+   değeri `KEYSTORE_BASE64.txt` dosyasının içeriği. Bu dosyayı kaybetmeyin: kaybolursa güncellemeler üst üste kurulamaz.
+3. Eski (ilk) sürüm farklı bir anahtarla imzalandığı için bir kez kaldırılıp yeni sürüm elle kurulmalı.
+
+Güncellemeleri Claude doğrudan bu depoya gönderir; GitHub yeni sürümü derleyip yayınlar.
+Birkaç dakika sonra uygulamadaki düğme yeni sürümü gösterir.

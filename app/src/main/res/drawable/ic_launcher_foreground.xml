@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Telefon -> ekran simgesi -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Telefon -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M32,36h14a3,3 0,0 1,3 3v30a3,3 0,0 1,-3 3h-14a3,3 0,0 1,-3 -3v-30a3,3 0,0 1,3 -3z" />
+    <path
+        android:fillColor="#1565C0"
+        android:pathData="M32,40h14v26h-14z" />
+    <!-- Ok -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M52,52h6v-4l7,6l-7,6v-4h-6z" />
+    <!-- Araç ekranı -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M68,42h12a3,3 0,0 1,3 3v18a3,3 0,0 1,-3 3h-12a3,3 0,0 1,-3 -3v-18a3,3 0,0 1,3 -3z" />
+    <path
+        android:fillColor="#1565C0"
+        android:pathData="M68,45h12v18h-12z" />
+</vector>
