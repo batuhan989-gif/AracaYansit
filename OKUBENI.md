@@ -80,27 +80,27 @@ Play Store dışından kurulan Android Auto uygulamaları ancak bu ayarla görü
 - `MainActivity.kt`: Telefondaki BAŞLAT/DURDUR ekranı
 - `car/CarMirrorService.kt`, `car/MirrorScreen.kt`: Android Auto tarafı
 
-## Güncellemeler (uygulama içinden)
+## Ek özellikler
+
+Uygulamada "Ek özellikler" bölümünden bir kez **"Diğer uygulamaların üzerinde göster"** iznini verin.
+
+- **Ekranı karart:** Araçtaki **Karart** düğmesi telefonun parlaklığını en alta indirir ve ekranın kendiliğinden
+  kapanmasını engeller. Araçtaki görüntü etkilenmez. **Aydınlat** ile normale döner.
+  Güç tuşuna basmayın: telefon kilitlenir ve görüntü durur.
+- **Harita:** Araçtaki **Harita** düğmesi Google Haritalar'ı telefonda küçük bir pencerede açar; pencere araçta da görünür.
+  Taşıma ve boyutlandırma telefondan yapılır. Tam ekran açılırsa Samsung'un "Açılır pencere" özelliğini kullanın.
+
+## Güncellemeler
 
 Her derlemede GitHub otomatik olarak yeni bir **sürüm (Release)** yayınlar. Uygulamadaki
-**GÜNCELLEMELERİ DENETLE** düğmesi yeni sürümü görürse **İNDİR VE KUR**'a dönüşür; dokununca APK iner ve kurulum penceresi açılır.
+**GÜNCELLEMELERİ DENETLE** düğmesi yeni sürümü bulursa APK'yı telefonun **İndirilenler** klasörüne indirir.
+
+Android Auto yalnızca "Google Play'den kurulmuş" görünen uygulamaları gösterdiği için yeni APK'yı
+**UnknownAuto** ile kurun (Shizuku'yu o an çalıştırmanız gerekir). Normal yolla kurarsanız uygulama Android Auto'dan kaybolur.
 
 Bunun çalışması için bir kez yapılacaklar:
 1. Depo **Public** olmalı (Settings → General → en alttaki *Danger Zone* → *Change visibility*).
 2. **KEYSTORE_BASE64** adlı secret eklenmeli (Settings → Secrets and variables → Actions → *New repository secret*),
    değeri `KEYSTORE_BASE64.txt` dosyasının içeriği. Bu dosyayı kaybetmeyin: kaybolursa güncellemeler üst üste kurulamaz.
-3. Eski (ilk) sürüm farklı bir anahtarla imzalandığı için bir kez kaldırılıp yeni sürüm elle kurulmalı.
 
 Güncellemeleri Claude doğrudan bu depoya gönderir; GitHub yeni sürümü derleyip yayınlar.
-Birkaç dakika sonra uygulamadaki düğme yeni sürümü gösterir.
-
-## Gelişmiş özellikler (Shizuku gerekir)
-
-Shizuku çalışırken uygulamadaki **SHIZUKU İZNİ VER** düğmesiyle bir kez izin verin.
-
-- **Telefon ekranını kapat:** Telefonun ekranı söner, araçta görüntü sürer. Araçtaki **Ekranı aç** ile geri açılır.
-  Güç tuşuna basmayın: telefon gerçekten kilitlenir ve görüntü durur.
-- **Harita penceresi:** Araçtaki **Harita** düğmesi Google Haritalar'ı küçük bir pencerede açar.
-  Sağ alttaki kaydırma (✥) düğmesine basınca sürükleyerek taşıyıp iki parmakla boyutlandırabilirsiniz.
-  **Haritayı kullan** modunda sürükleme haritayı kaydırır, iki parmak yakınlaştırır, dokunuşlar haritaya gider.
-- **Güncelleme:** İNDİR VE KUR, Shizuku bağlıysa uygulamayı Android Auto'nun kabul ettiği şekilde kurar.

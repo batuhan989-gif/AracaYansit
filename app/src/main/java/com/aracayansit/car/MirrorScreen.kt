@@ -13,25 +13,20 @@ import androidx.car.app.navigation.model.NavigationTemplate
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import com.aracayansit.MirrorManager
+import com.aracayansit.PhoneControls
 
 /**
  * Araç ekranı. "Navigasyon" şablonu kullanılır çünkü Android Auto yalnızca
- * navigasyon uygulamalarına ekrana serbestçe çizim yapma (Surface) ve
- * dokunma olaylarını alma izni verir.
- *
- * Düğmeler (sağ üst):  Harita | Taşı/Kullan | Ekranı kapat/aç | Durdur
- * Harita penceresi açıkken sağ alttaki "kaydır" (✥) düğmesine basınca
- * sürükleme ve iki parmak hareketleri etkinleşir.
+ * navigasyon uygulamalarına ekrana serbestçe çizim yapma (Surface) izni verir.
  */
 class MirrorScreen(carContext: CarContext) : Screen(carContext) {
 
     private var lastState: String? = null
 
-    private fun stateKey() = with(MirrorManager) {
-        "$isProjecting|$isMapOpen|$isWindowMode|$isPhoneScreenOff"
-    }
+    private fun stateKey() = "${MirrorManager.isProjecting}|${PhoneControls.isDimmed}"
 
     private val stateListener: () -> Unit = {
+        // Sadece düğme durumu değiştiğinde şablonu yenile (gereksiz yenilemeden kaçın).
         if (lastState != stateKey()) invalidate()
     }
 
@@ -52,18 +47,6 @@ class MirrorScreen(carContext: CarContext) : Screen(carContext) {
         override fun onSurfaceDestroyed(surfaceContainer: SurfaceContainer) {
             MirrorManager.clearCarSurface()
         }
-
-        override fun onClick(x: Float, y: Float) {
-            MirrorManager.onCarClick(x, y)
-        }
-
-        override fun onScroll(distanceX: Float, distanceY: Float) {
-            MirrorManager.onCarScroll(distanceX, distanceY)
-        }
-
-        override fun onScale(focusX: Float, focusY: Float, scaleFactor: Float) {
-            MirrorManager.onCarScale(focusX, focusY, scaleFactor)
-        }
     }
 
     init {
@@ -71,12 +54,14 @@ class MirrorScreen(carContext: CarContext) : Screen(carContext) {
             override fun onCreate(owner: LifecycleOwner) {
                 carContext.getCarService(AppManager::class.java).setSurfaceCallback(surfaceCallback)
                 MirrorManager.addListener(stateListener)
-                MirrorManager.addMessageListener(messageListener)
+                PhoneControls.addListener(stateListener)
+                PhoneControls.addMessageListener(messageListener)
             }
 
             override fun onDestroy(owner: LifecycleOwner) {
                 MirrorManager.removeListener(stateListener)
-                MirrorManager.removeMessageListener(messageListener)
+                PhoneControls.removeListener(stateListener)
+                PhoneControls.removeMessageListener(messageListener)
                 MirrorManager.clearCarSurface()
             }
         })
@@ -87,26 +72,15 @@ class MirrorScreen(carContext: CarContext) : Screen(carContext) {
 
     override fun onGetTemplate(): Template {
         lastState = stateKey()
-        val m = MirrorManager
-
         val strip = ActionStrip.Builder()
-        strip.addAction(action(if (m.isMapOpen) "Haritayı kapat" else "Harita") { m.toggleMap() })
-        if (m.isMapOpen) {
-            strip.addAction(action(if (m.isWindowMode) "Haritayı kullan" else "Pencereyi taşı") {
-                m.toggleWindowMode()
-                CarToast.makeText(
-                    carContext,
-                    if (m.isWindowMode) "Sürükle: pencereyi taşı • İki parmak: boyutlandır"
-                    else "Sürükle: haritayı kaydır • İki parmak: yakınlaştır",
-                    CarToast.LENGTH_SHORT
-                ).show()
+
+        strip.addAction(action("Harita") { PhoneControls.openMaps() })
+
+        if (MirrorManager.isProjecting) {
+            strip.addAction(action(if (PhoneControls.isDimmed) "Aydınlat" else "Karart") {
+                PhoneControls.setDimmed(!PhoneControls.isDimmed)
             })
-        }
-        if (m.isProjecting) {
-            strip.addAction(action(if (m.isPhoneScreenOff) "Ekranı aç" else "Ekranı kapat") {
-                m.setPhoneScreenOff(!m.isPhoneScreenOff)
-            })
-            strip.addAction(action("Durdur") { m.stop() })
+            strip.addAction(action("Durdur") { MirrorManager.stop() })
         } else {
             strip.addAction(action("Yardım") {
                 CarToast.makeText(
@@ -117,11 +91,8 @@ class MirrorScreen(carContext: CarContext) : Screen(carContext) {
             })
         }
 
-        val builder = NavigationTemplate.Builder().setActionStrip(strip.build())
-        if (m.isMapOpen) {
-            // PAN düğmesi: Android Auto sürükleme/iki parmak hareketlerini ancak bu modda gönderir.
-            builder.setMapActionStrip(ActionStrip.Builder().addAction(Action.PAN).build())
-        }
-        return builder.build()
+        return NavigationTemplate.Builder()
+            .setActionStrip(strip.build())
+            .build()
     }
 }

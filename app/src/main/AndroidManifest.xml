@@ -8,15 +8,12 @@
 
     <!-- Kendi kendini güncelleme -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
-    <!-- Telefon ekranı kapalıyken sistemin uykuya geçmemesi için -->
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Ekranı karartma ve harita penceresini arka plandan açabilmek için -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
-    <!-- Harita penceresi için Google Haritalar'ı bulabilmek -->
     <queries>
         <package android:name="com.google.android.apps.maps" />
-        <package android:name="moe.shizuku.privileged.api" />
     </queries>
 
     <!-- Android Auto tarafı: araç ekranına serbest çizim yapabilmek için -->
@@ -44,19 +41,6 @@
             android:name=".MirrorService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
-
-        <receiver
-            android:name=".Updater$InstallResultReceiver"
-            android:exported="false" />
-
-        <!-- Shizuku bağlantısı -->
-        <provider
-            android:name="rikka.shizuku.ShizukuProvider"
-            android:authorities="${applicationId}.shizuku"
-            android:enabled="true"
-            android:exported="true"
-            android:multiprocess="false"
-            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
 
         <!-- Android Auto uygulaması -->
         <service

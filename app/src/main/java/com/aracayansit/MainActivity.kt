@@ -21,7 +21,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import android.widget.Toast
 import androidx.core.content.ContextCompat
-import com.aracayansit.shell.ShellClient
 
 class MainActivity : ComponentActivity() {
 
@@ -51,10 +50,11 @@ class MainActivity : ComponentActivity() {
     private val stateListener: () -> Unit = { refreshUi() }
     private val messageListener: (String) -> Unit = { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
 
-    // --- Shizuku ve ekran kapatma ---
-    private lateinit var shizukuStatus: TextView
-    private lateinit var shizukuButton: Button
-    private lateinit var screenOffButton: Button
+    // --- Ek özellikler ---
+    private lateinit var overlayStatus: TextView
+    private lateinit var overlayButton: Button
+    private lateinit var dimButton: Button
+    private lateinit var mapsButton: Button
 
     // --- Güncelleme ---
     private lateinit var updateStatus: TextView
@@ -68,17 +68,6 @@ class MainActivity : ComponentActivity() {
         checkForUpdate(silent = true)
     }
 
-    override fun onResume() {
-        super.onResume()
-        // Kullanıcı "bilinmeyen uygulama" iznini verip geri döndüyse kuruluma devam et.
-        if (pendingInstallAfterPermission && packageManager.canRequestPackageInstalls()) {
-            pendingInstallAfterPermission = false
-            pendingRelease?.let { downloadAndInstall(it) }
-        }
-    }
-
-    private var pendingInstallAfterPermission = false
-
     private fun onUpdateButtonClick() {
         if (updateBusy) return
         val release = pendingRelease
@@ -86,16 +75,7 @@ class MainActivity : ComponentActivity() {
             checkForUpdate(silent = false)
             return
         }
-        // Shizuku bağlıysa kurulum onu kullanır (Android Auto'da görünür kalması için); ek izin gerekmez.
-        if (!ShellClient.isConnected && !packageManager.canRequestPackageInstalls()) {
-            pendingInstallAfterPermission = true
-            updateStatus.text = "Kurulum için izin gerekiyor: açılan ekranda \"Araca Yansıt\" için izni açıp geri dönün."
-            startActivity(
-                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
-            )
-            return
-        }
-        downloadAndInstall(release)
+        downloadApk(release)
     }
 
     private fun checkForUpdate(silent: Boolean) {
@@ -108,7 +88,7 @@ class MainActivity : ComponentActivity() {
                 if (release != null) {
                     updateStatus.text = "Yeni sürüm var: ${release.versionCode}" +
                         if (release.notes.isNotBlank()) "\n${release.notes.trim()}" else ""
-                    updateButton.text = "İNDİR VE KUR"
+                    updateButton.text = "YENİ SÜRÜMÜ İNDİR"
                 } else {
                     updateStatus.text = "Sürüm ${BuildConfig.VERSION_CODE} — en güncel sürümü kullanıyorsunuz."
                     updateButton.text = "GÜNCELLEMELERİ DENETLE"
@@ -120,7 +100,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun downloadAndInstall(release: Updater.Release) {
+    private fun downloadApk(release: Updater.Release) {
         updateBusy = true
         updateStatus.text = "İndiriliyor… %0"
         Updater.download(
@@ -128,10 +108,10 @@ class MainActivity : ComponentActivity() {
             onProgress = { updateStatus.text = "İndiriliyor… %$it" },
             onDone = { result ->
                 updateBusy = false
-                result.onSuccess { file ->
-                    updateStatus.text = if (ShellClient.isConnected) "İndirildi, kuruluyor… Uygulama kendiliğinden kapanıp güncellenecek."
-                    else "İndirildi. Açılan pencerede \"Güncelle\"ye dokunun."
-                    Updater.install(this, file)
+                result.onSuccess { name ->
+                    updateStatus.text = "İndirildi: İndirilenler/$name\n" +
+                        "Android Auto'da görünmesi için bu dosyayı UnknownAuto ile kurun " +
+                        "(normal kurulumda uygulama Android Auto'dan kaybolur)."
                 }.onFailure { e ->
                     updateStatus.text = "İndirilemedi: ${e.message ?: "bağlantı hatası"}"
                 }
@@ -142,29 +122,28 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         MirrorManager.addListener(stateListener)
-        MirrorManager.addMessageListener(messageListener)
-        ShellClient.addListener(stateListener)
-        ShellClient.connect()
+        PhoneControls.addListener(stateListener)
+        PhoneControls.addMessageListener(messageListener)
+        refreshUi()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // İzin ekranından dönüldüğünde durumu tazele.
         refreshUi()
     }
 
     override fun onStop() {
         MirrorManager.removeListener(stateListener)
-        MirrorManager.removeMessageListener(messageListener)
-        ShellClient.removeListener(stateListener)
+        PhoneControls.removeListener(stateListener)
+        PhoneControls.removeMessageListener(messageListener)
         super.onStop()
     }
 
-    private fun onShizukuButtonClick() {
-        when {
-            !ShellClient.isShizukuRunning -> {
-                val launch = packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
-                if (launch != null) startActivity(launch)
-                else Toast.makeText(this, "Shizuku uygulaması yüklü değil (Play Store'dan kurun).", Toast.LENGTH_LONG).show()
-            }
-            !ShellClient.hasPermission -> ShellClient.requestPermission()
-            else -> ShellClient.connect()
-        }
+    private fun requestOverlayPermission() {
+        startActivity(
+            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+        )
     }
 
     private fun onButtonClick() {
@@ -206,22 +185,12 @@ class MainActivity : ComponentActivity() {
         }
         button.text = if (projecting) "DURDUR" else "BAŞLAT"
 
-        val shizukuOk = ShellClient.isConnected
-        shizukuStatus.text = when {
-            shizukuOk -> "Shizuku: bağlı ✓ (ekran kapatma ve harita penceresi kullanılabilir)"
-            !ShellClient.isShizukuRunning -> "Shizuku: çalışmıyor. Shizuku uygulamasını açıp Başlat'a basın."
-            !ShellClient.hasPermission -> "Shizuku: izin verilmedi."
-            else -> "Shizuku: bağlanıyor…"
-        }
-        shizukuButton.text = when {
-            !ShellClient.isShizukuRunning -> "SHIZUKU'YU AÇ"
-            !ShellClient.hasPermission -> "SHIZUKU İZNİ VER"
-            else -> "YENİDEN BAĞLAN"
-        }
-        shizukuButton.isEnabled = !shizukuOk
-
-        screenOffButton.isEnabled = projecting && shizukuOk
-        screenOffButton.text = if (MirrorManager.isPhoneScreenOff) "TELEFON EKRANINI AÇ" else "TELEFON EKRANINI KAPAT"
+        val permitted = PhoneControls.hasOverlayPermission
+        overlayStatus.text = if (permitted) "İzin verildi ✓"
+        else "Karartma ve harita düğmesi için \"Diğer uygulamaların üzerinde göster\" izni gerekli."
+        overlayButton.visibility = if (permitted) android.view.View.GONE else android.view.View.VISIBLE
+        dimButton.isEnabled = permitted && projecting
+        dimButton.text = if (PhoneControls.isDimmed) "EKRANI AYDINLAT" else "EKRANI KARART"
     }
 
     private fun buildLayout(): ScrollView {
@@ -251,39 +220,43 @@ class MainActivity : ComponentActivity() {
                 2. Burada BAŞLAT'a dokunun ve açılan pencerede "Tüm ekranı paylaş"ı seçip onaylayın.
                 3. Araç ekranındaki Android Auto uygulama listesinde "Araca Yansıt" simgesine dokunun.
 
-                Telefon ekranını kapatma
-                • "TELEFON EKRANINI KAPAT"a ya da araç ekranındaki "Ekranı kapat"a dokunun. Telefonun ekranı söner, araçta görüntü sürer.
-                • Geri açmak için araçtaki "Ekranı aç"a dokunun. Güç tuşuna basmayın: telefon gerçekten kilitlenir ve görüntü durur.
+                Ekranı karart
+                • Araçtaki "Karart" ya da buradaki "EKRANI KARART" düğmesi telefonun parlaklığını en alta indirir ve ekranın kendiliğinden kapanmasını engeller. Araçtaki görüntü etkilenmez.
+                • "Aydınlat" ile normale döner. Güç tuşuna basmayın: telefon kilitlenir ve görüntü durur.
 
-                Harita penceresi
-                • Araç ekranındaki "Harita" düğmesi Google Haritalar'ı küçük bir pencerede açar.
-                • Sağ alttaki kaydırma (✥) düğmesine basın: sürükleyerek pencereyi taşıyın, iki parmakla büyütüp küçültün.
-                • "Haritayı kullan"a basınca sürükleme haritayı kaydırır, iki parmak yakınlaştırır; dokunuşlar haritaya gider.
+                Harita
+                • Araçtaki "Harita" düğmesi Google Haritalar'ı telefonda küçük bir pencerede açar; araç ekranında da görünür.
+                • Pencereyi telefondan taşıyıp boyutlandırabilirsiniz. Tam ekran açılırsa Samsung'un "Açılır pencere" özelliğini kullanın.
 
                 İpuçları
                 • Telefonu yatay çevirirseniz görüntü araç ekranını neredeyse tamamen doldurur; dikeyde kenarlarda siyah boşluk kalır.
                 • Netflix gibi korumalı uygulamalar araç ekranında siyah görünür (sistem kısıtlaması).
-                • Telefon kilitlenirse yansıtma durabilir; ekran zaman aşımını uzun tutun.
+                • Telefon kilitlenirse yansıtma durabilir; yansıtma sürerken ekran kendiliğinden kapanmaz (izin verildiyse).
                 • Ses, Android Auto üzerinden zaten aracın hoparlörlerine gider.
                 • Güvenliğiniz için video vb. içerikleri yalnızca araç park halindeyken kullanın.
             """.trimIndent()
         }
 
-        val shizukuTitle = TextView(this).apply {
-            text = "Gelişmiş özellikler"
+        val extrasTitle = TextView(this).apply {
+            text = "Ek özellikler"
             textSize = 18f
             setTypeface(typeface, Typeface.BOLD)
             setPadding(0, pad * 2, 0, pad / 2)
         }
-        shizukuStatus = TextView(this).apply {
+        overlayStatus = TextView(this).apply {
             textSize = 14f
             setPadding(0, 0, 0, pad / 2)
         }
-        shizukuButton = Button(this).apply {
-            setOnClickListener { onShizukuButtonClick() }
+        overlayButton = Button(this).apply {
+            text = "İZİN VER"
+            setOnClickListener { requestOverlayPermission() }
         }
-        screenOffButton = Button(this).apply {
-            setOnClickListener { MirrorManager.setPhoneScreenOff(!MirrorManager.isPhoneScreenOff) }
+        dimButton = Button(this).apply {
+            setOnClickListener { PhoneControls.setDimmed(!PhoneControls.isDimmed) }
+        }
+        mapsButton = Button(this).apply {
+            text = "HARİTAYI KÜÇÜK PENCEREDE AÇ"
+            setOnClickListener { PhoneControls.openMaps() }
         }
 
         val updateTitle = TextView(this).apply {
@@ -310,10 +283,11 @@ class MainActivity : ComponentActivity() {
             addView(statusView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(button, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(help, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(shizukuTitle, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(shizukuStatus, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(shizukuButton, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(screenOffButton, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(extrasTitle, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(overlayStatus, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(overlayButton, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(dimButton, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(mapsButton, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(updateTitle, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(updateStatus, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(updateButton, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
