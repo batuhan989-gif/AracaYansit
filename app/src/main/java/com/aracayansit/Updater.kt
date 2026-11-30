@@ -8,7 +8,9 @@ import android.content.pm.PackageInstaller
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.widget.Toast
+import com.aracayansit.shell.ShellClient
 import androidx.core.content.IntentCompat
 import org.json.JSONObject
 import java.io.File
@@ -127,6 +129,20 @@ object Updater {
     fun install(context: Context, apk: File) {
         val appContext = context.applicationContext
         executor.execute {
+            // Shizuku varsa "Google Play'den kurulmuş" olarak kur: Android Auto ancak o zaman gösterir.
+            if (ShellClient.isConnected) {
+                try {
+                    val out = ParcelFileDescriptor.open(apk, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                        ShellClient.installApk(pfd, apk.length())
+                    }
+                    if (out.contains("Success")) return@execute
+                    main.post {
+                        Toast.makeText(appContext, "Shizuku ile kurulamadı: $out", Toast.LENGTH_LONG).show()
+                    }
+                } catch (e: Exception) {
+                    // Kurulum başarılıysa uygulama bu sırada kapanır; hata gelirse normal kuruluma geç.
+                }
+            }
             try {
                 val installer = appContext.packageManager.packageInstaller
                 val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)

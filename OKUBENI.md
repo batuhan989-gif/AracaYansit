@@ -93,3 +93,14 @@ Bunun çalışması için bir kez yapılacaklar:
 
 Güncellemeleri Claude doğrudan bu depoya gönderir; GitHub yeni sürümü derleyip yayınlar.
 Birkaç dakika sonra uygulamadaki düğme yeni sürümü gösterir.
+
+## Gelişmiş özellikler (Shizuku gerekir)
+
+Shizuku çalışırken uygulamadaki **SHIZUKU İZNİ VER** düğmesiyle bir kez izin verin.
+
+- **Telefon ekranını kapat:** Telefonun ekranı söner, araçta görüntü sürer. Araçtaki **Ekranı aç** ile geri açılır.
+  Güç tuşuna basmayın: telefon gerçekten kilitlenir ve görüntü durur.
+- **Harita penceresi:** Araçtaki **Harita** düğmesi Google Haritalar'ı küçük bir pencerede açar.
+  Sağ alttaki kaydırma (✥) düğmesine basınca sürükleyerek taşıyıp iki parmakla boyutlandırabilirsiniz.
+  **Haritayı kullan** modunda sürükleme haritayı kaydırır, iki parmak yakınlaştırır, dokunuşlar haritaya gider.
+- **Güncelleme:** İNDİR VE KUR, Shizuku bağlıysa uygulamayı Android Auto'nun kabul ettiği şekilde kurar.

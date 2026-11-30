@@ -19,7 +19,9 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import android.widget.Toast
 import androidx.core.content.ContextCompat
+import com.aracayansit.shell.ShellClient
 
 class MainActivity : ComponentActivity() {
 
@@ -47,6 +49,12 @@ class MainActivity : ComponentActivity() {
         }
 
     private val stateListener: () -> Unit = { refreshUi() }
+    private val messageListener: (String) -> Unit = { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
+
+    // --- Shizuku ve ekran kapatma ---
+    private lateinit var shizukuStatus: TextView
+    private lateinit var shizukuButton: Button
+    private lateinit var screenOffButton: Button
 
     // --- Güncelleme ---
     private lateinit var updateStatus: TextView
@@ -78,7 +86,8 @@ class MainActivity : ComponentActivity() {
             checkForUpdate(silent = false)
             return
         }
-        if (!packageManager.canRequestPackageInstalls()) {
+        // Shizuku bağlıysa kurulum onu kullanır (Android Auto'da görünür kalması için); ek izin gerekmez.
+        if (!ShellClient.isConnected && !packageManager.canRequestPackageInstalls()) {
             pendingInstallAfterPermission = true
             updateStatus.text = "Kurulum için izin gerekiyor: açılan ekranda \"Araca Yansıt\" için izni açıp geri dönün."
             startActivity(
@@ -120,7 +129,8 @@ class MainActivity : ComponentActivity() {
             onDone = { result ->
                 updateBusy = false
                 result.onSuccess { file ->
-                    updateStatus.text = "İndirildi. Açılan pencerede \"Güncelle\"ye dokunun."
+                    updateStatus.text = if (ShellClient.isConnected) "İndirildi, kuruluyor… Uygulama kendiliğinden kapanıp güncellenecek."
+                    else "İndirildi. Açılan pencerede \"Güncelle\"ye dokunun."
                     Updater.install(this, file)
                 }.onFailure { e ->
                     updateStatus.text = "İndirilemedi: ${e.message ?: "bağlantı hatası"}"
@@ -132,12 +142,29 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         MirrorManager.addListener(stateListener)
+        MirrorManager.addMessageListener(messageListener)
+        ShellClient.addListener(stateListener)
+        ShellClient.connect()
         refreshUi()
     }
 
     override fun onStop() {
         MirrorManager.removeListener(stateListener)
+        MirrorManager.removeMessageListener(messageListener)
+        ShellClient.removeListener(stateListener)
         super.onStop()
+    }
+
+    private fun onShizukuButtonClick() {
+        when {
+            !ShellClient.isShizukuRunning -> {
+                val launch = packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
+                if (launch != null) startActivity(launch)
+                else Toast.makeText(this, "Shizuku uygulaması yüklü değil (Play Store'dan kurun).", Toast.LENGTH_LONG).show()
+            }
+            !ShellClient.hasPermission -> ShellClient.requestPermission()
+            else -> ShellClient.connect()
+        }
     }
 
     private fun onButtonClick() {
@@ -173,11 +200,28 @@ class MainActivity : ComponentActivity() {
         val car = MirrorManager.isCarConnected
         statusView.text = when {
             projecting && car -> "● Yansıtma AÇIK — araç ekranına gönderiliyor."
-            projecting -> "● Yansıtma hazır. Araç ekranında Android Auto menüsünden \"Araca Yansıt\"ı açın."
+            projecting -> "● Yansıtma hazır. Araç ekranındaki Android Auto uygulama listesinde \"Araca Yansıt\" simgesine dokunun."
             car -> "Araç bağlı. Yansıtmayı başlatmak için BAŞLAT'a dokunun."
             else -> "Yansıtma kapalı."
         }
         button.text = if (projecting) "DURDUR" else "BAŞLAT"
+
+        val shizukuOk = ShellClient.isConnected
+        shizukuStatus.text = when {
+            shizukuOk -> "Shizuku: bağlı ✓ (ekran kapatma ve harita penceresi kullanılabilir)"
+            !ShellClient.isShizukuRunning -> "Shizuku: çalışmıyor. Shizuku uygulamasını açıp Başlat'a basın."
+            !ShellClient.hasPermission -> "Shizuku: izin verilmedi."
+            else -> "Shizuku: bağlanıyor…"
+        }
+        shizukuButton.text = when {
+            !ShellClient.isShizukuRunning -> "SHIZUKU'YU AÇ"
+            !ShellClient.hasPermission -> "SHIZUKU İZNİ VER"
+            else -> "YENİDEN BAĞLAN"
+        }
+        shizukuButton.isEnabled = !shizukuOk
+
+        screenOffButton.isEnabled = projecting && shizukuOk
+        screenOffButton.text = if (MirrorManager.isPhoneScreenOff) "TELEFON EKRANINI AÇ" else "TELEFON EKRANINI KAPAT"
     }
 
     private fun buildLayout(): ScrollView {
@@ -205,7 +249,16 @@ class MainActivity : ComponentActivity() {
 
                 1. Telefonu araca Android Auto ile bağlayın (kablolu ya da kablosuz).
                 2. Burada BAŞLAT'a dokunun ve açılan pencerede "Tüm ekranı paylaş"ı seçip onaylayın.
-                3. Araç ekranında Android Auto uygulama menüsünden "Araca Yansıt"ı açın.
+                3. Araç ekranındaki Android Auto uygulama listesinde "Araca Yansıt" simgesine dokunun.
+
+                Telefon ekranını kapatma
+                • "TELEFON EKRANINI KAPAT"a ya da araç ekranındaki "Ekranı kapat"a dokunun. Telefonun ekranı söner, araçta görüntü sürer.
+                • Geri açmak için araçtaki "Ekranı aç"a dokunun. Güç tuşuna basmayın: telefon gerçekten kilitlenir ve görüntü durur.
+
+                Harita penceresi
+                • Araç ekranındaki "Harita" düğmesi Google Haritalar'ı küçük bir pencerede açar.
+                • Sağ alttaki kaydırma (✥) düğmesine basın: sürükleyerek pencereyi taşıyın, iki parmakla büyütüp küçültün.
+                • "Haritayı kullan"a basınca sürükleme haritayı kaydırır, iki parmak yakınlaştırır; dokunuşlar haritaya gider.
 
                 İpuçları
                 • Telefonu yatay çevirirseniz görüntü araç ekranını neredeyse tamamen doldurur; dikeyde kenarlarda siyah boşluk kalır.
@@ -214,6 +267,23 @@ class MainActivity : ComponentActivity() {
                 • Ses, Android Auto üzerinden zaten aracın hoparlörlerine gider.
                 • Güvenliğiniz için video vb. içerikleri yalnızca araç park halindeyken kullanın.
             """.trimIndent()
+        }
+
+        val shizukuTitle = TextView(this).apply {
+            text = "Gelişmiş özellikler"
+            textSize = 18f
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(0, pad * 2, 0, pad / 2)
+        }
+        shizukuStatus = TextView(this).apply {
+            textSize = 14f
+            setPadding(0, 0, 0, pad / 2)
+        }
+        shizukuButton = Button(this).apply {
+            setOnClickListener { onShizukuButtonClick() }
+        }
+        screenOffButton = Button(this).apply {
+            setOnClickListener { MirrorManager.setPhoneScreenOff(!MirrorManager.isPhoneScreenOff) }
         }
 
         val updateTitle = TextView(this).apply {
@@ -240,6 +310,10 @@ class MainActivity : ComponentActivity() {
             addView(statusView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(button, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(help, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(shizukuTitle, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(shizukuStatus, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(shizukuButton, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(screenOffButton, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(updateTitle, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(updateStatus, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(updateButton, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
