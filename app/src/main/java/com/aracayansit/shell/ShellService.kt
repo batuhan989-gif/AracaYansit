@@ -146,12 +146,12 @@ class ShellService() : Binder() {
             val dc = displayControlClass()
             val ids = dc.getMethod("getPhysicalDisplayIds").invoke(null) as LongArray
             val getToken = dc.getMethod("getPhysicalDisplayToken", Long::class.javaPrimitiveType)
-            ids.mapNotNull { getToken.invoke(null, it) as IBinder? }
+            ids.toList().mapNotNull { getToken.invoke(null, it) as IBinder? }
         } else {
             val sc = Class.forName("android.view.SurfaceControl")
             val ids = sc.getMethod("getPhysicalDisplayIds").invoke(null) as LongArray
             val getToken = sc.getMethod("getPhysicalDisplayToken", Long::class.javaPrimitiveType)
-            ids.mapNotNull { getToken.invoke(null, it) as IBinder? }
+            ids.toList().mapNotNull { getToken.invoke(null, it) as IBinder? }
         }
     }
 
