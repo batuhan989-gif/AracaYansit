@@ -79,28 +79,36 @@ object HomeRenderer {
         val logoCy = area.top + pad + headerH / 2f
         drawLogo(canvas, logoCx, logoCy, logoR)
 
+        // Saat (sağ üstte Android Auto'nun düğmeleri olduğu için solda)
         val now = Date()
         textPaint.reset()
         textPaint.isAntiAlias = true
-        textPaint.typeface = fontMedium
+        textPaint.typeface = fontLight
         textPaint.color = Color.WHITE
-        textPaint.textSize = headerH * 0.36f
-        textPaint.letterSpacing = 0.02f
+        textPaint.textSize = headerH * 0.46f
         textPaint.textAlign = Paint.Align.LEFT
-        val titleX = logoCx + logoR + pad * 0.6f
-        canvas.drawText("Ayna", titleX, logoCy + textPaint.textSize * 0.05f, textPaint)
+        val clockX = logoCx + logoR + pad * 0.6f
+        val clock = clockFormat.format(now)
+        canvas.drawText(clock, clockX, logoCy + textPaint.textSize * 0.36f, textPaint)
+        val clockW = textPaint.measureText(clock)
 
+        // İnce ayraç
+        val divX = clockX + clockW + pad * 0.55f
+        paint.reset()
+        paint.color = withAlpha(Color.WHITE, 46)
+        canvas.drawRect(divX, logoCy - headerH * 0.22f, divX + max(1f, headerH * 0.012f), logoCy + headerH * 0.22f, paint)
+
+        // "Ayna" ve tarih
+        val titleX = divX + pad * 0.55f
+        textPaint.typeface = fontMedium
+        textPaint.textSize = headerH * 0.24f
+        textPaint.letterSpacing = 0.02f
+        canvas.drawText("Ayna", titleX, logoCy - headerH * 0.02f, textPaint)
         textPaint.typeface = fontRegular
         textPaint.letterSpacing = 0f
         textPaint.textSize = headerH * 0.17f
         textPaint.color = withAlpha(Color.WHITE, 150)
-        canvas.drawText(dateFormat.format(now), titleX, logoCy + headerH * 0.30f, textPaint)
-
-        textPaint.typeface = fontLight
-        textPaint.textSize = headerH * 0.46f
-        textPaint.color = Color.WHITE
-        textPaint.textAlign = Paint.Align.RIGHT
-        canvas.drawText(clockFormat.format(now), area.right - pad, logoCy + textPaint.textSize * 0.36f, textPaint)
+        canvas.drawText(dateFormat.format(now), titleX, logoCy + headerH * 0.24f, textPaint)
 
         // --- Kutucuklar ---
         data class Item(val id: String, val kind: TileKind, val pkg: String?, val label: String)
@@ -120,7 +128,7 @@ object HomeRenderer {
 
         val rows = if (all.size <= 4) 1 else 2
         val cellH = (gridH - (rows - 1) * gap) / rows
-        val idealTileW = (if (rows == 1) min(cellH, gridH * 0.8f) else cellH) * 0.92f
+        val idealTileW = (if (rows == 1) min(cellH, gridH * 0.8f) else cellH) * 0.78f
         val maxCols = max(3, floor((gridW + gap) / (idealTileW + gap)).toInt())
         val capacity = rows * maxCols
 
@@ -229,7 +237,7 @@ object HomeRenderer {
         textPaint.isAntiAlias = true
         textPaint.typeface = fontMedium
         textPaint.textAlign = Paint.Align.CENTER
-        textPaint.textSize = r.height() * 0.105f
+        textPaint.textSize = min(r.height() * 0.095f, r.width() * 0.105f)
         textPaint.color = withAlpha(Color.WHITE, 235)
         val text = TextUtils.ellipsize(label, textPaint, r.width() * 0.86f, TextUtils.TruncateAt.END)
         canvas.drawText(text, 0, text.length, r.centerX(), r.bottom - r.height() * 0.15f, textPaint)
