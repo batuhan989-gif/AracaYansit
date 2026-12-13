@@ -1,12 +1,13 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 // GitHub Actions her derlemede artan bir numara verir; bu sürüm numarası olur.
 val buildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
 // Güncellemelerin indirileceği GitHub deposu (sahip/depo).
-val updateRepo = System.getenv("GITHUB_REPOSITORY") ?: "batuhan989-gif/AracaYansit"
+val updateRepo = System.getenv("GITHUB_REPOSITORY") ?: "batuhan989-gif/aracayansit"
 val keystoreFile = System.getenv("KEYSTORE_FILE")
 
 android {
@@ -24,6 +25,7 @@ android {
 
     buildFeatures {
         buildConfig = true
+        compose = true
     }
 
     signingConfigs {
@@ -64,4 +66,16 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.9.3")
     // Android Auto (Car App Library)
     implementation("androidx.car.app:app:1.4.0")
+
+    // Telefon arayüzü (Jetpack Compose)
+    implementation(platform("androidx.compose:compose-bom:2024.10.01"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.activity:activity-compose:1.9.3")
+
+    // Gelişmiş mod (isteğe bağlı): Shizuku
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
+    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:4.3")
 }

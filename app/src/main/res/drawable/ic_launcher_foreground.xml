@@ -1,26 +1,81 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Telefon -> ekran simgesi -->
+<!-- Ayna ikonu: yarısı dolu küre, ayna ekseni ve cam yansıma -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Telefon -->
+    <!-- sol yarı: dolu küre -->
+    <path android:pathData="M54,30 A24,24 0 0,0 54,78 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="43" android:centerY="42" android:gradientRadius="32">
+                <item android:offset="0" android:color="#FFCFFAFE" />
+                <item android:offset="0.35" android:color="#FF67C8FF" />
+                <item android:offset="0.75" android:color="#FF6366F1" />
+                <item android:offset="1" android:color="#FF7C3AED" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- sağ yarı: cam yansıma -->
+    <path android:pathData="M54,30 A24,24 0 0,1 54,78 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="54" android:startY="30" android:endX="78" android:endY="78">
+                <item android:offset="0" android:color="#47C4B5FD" />
+                <item android:offset="1" android:color="#14F472B6" />
+            </gradient>
+        </aapt:attr>
+    </path>
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M32,36h14a3,3 0,0 1,3 3v30a3,3 0,0 1,-3 3h-14a3,3 0,0 1,-3 -3v-30a3,3 0,0 1,3 -3z" />
+        android:pathData="M54,30 A24,24 0 0,1 54,78"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="54" android:startY="30" android:endX="78" android:endY="78">
+                <item android:offset="0" android:color="#FFDDD6FE" />
+                <item android:offset="1" android:color="#FFF472B6" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- yayın halkaları -->
     <path
-        android:fillColor="#1565C0"
-        android:pathData="M32,40h14v26h-14z" />
-    <!-- Ok -->
+        android:pathData="M54,39 A15,15 0 0,1 54,69"
+        android:strokeWidth="1.2"
+        android:strokeColor="#42FFFFFF"
+        android:strokeLineCap="round" />
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M52,52h6v-4l7,6l-7,6v-4h-6z" />
-    <!-- Araç ekranı -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M68,42h12a3,3 0,0 1,3 3v18a3,3 0,0 1,-3 3h-12a3,3 0,0 1,-3 -3v-18a3,3 0,0 1,3 -3z" />
-    <path
-        android:fillColor="#1565C0"
-        android:pathData="M68,45h12v18h-12z" />
+        android:pathData="M54,47 A7,7 0 0,1 54,61"
+        android:strokeWidth="1.2"
+        android:strokeColor="#2EFFFFFF"
+        android:strokeLineCap="round" />
+    <!-- parlama ve yansıması -->
+    <group android:rotation="32" android:pivotX="44" android:pivotY="42">
+        <path
+            android:pathData="M39.6,42 a4.4,7 0 1,0 8.8,0 a4.4,7 0 1,0 -8.8,0 Z"
+            android:fillColor="#99FFFFFF" />
+    </group>
+    <group android:rotation="-32" android:pivotX="64" android:pivotY="42">
+        <path
+            android:pathData="M59.6,42 a4.4,7 0 1,0 8.8,0 a4.4,7 0 1,0 -8.8,0 Z"
+            android:fillColor="#1AFFFFFF" />
+    </group>
+    <!-- ayna ekseni (ışıma + çizgi) -->
+    <path android:pathData="M54,21 a2.4,2.4 0 0,1 2.4,2.4 V84.6 a2.4,2.4 0 0,1 -4.8,0 V23.4 a2.4,2.4 0 0,1 2.4,-2.4 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="21" android:endX="0" android:endY="87">
+                <item android:offset="0" android:color="#00A5B4FC" />
+                <item android:offset="0.5" android:color="#59A5B4FC" />
+                <item android:offset="1" android:color="#00A5B4FC" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M54,21 a0.85,0.85 0 0,1 0.85,0.85 V86.15 a0.85,0.85 0 0,1 -1.7,0 V21.85 a0.85,0.85 0 0,1 0.85,-0.85 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="21" android:endX="0" android:endY="87">
+                <item android:offset="0" android:color="#00FFFFFF" />
+                <item android:offset="0.5" android:color="#FFFFFFFF" />
+                <item android:offset="1" android:color="#00FFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
 </vector>

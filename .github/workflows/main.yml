@@ -2,7 +2,7 @@ name: APK Derle
 
 on:
   push:
-    branches: [main]
+    branches: [main, gelistirme]
   workflow_dispatch:
 
 permissions:
@@ -48,15 +48,25 @@ jobs:
         run: |
           cd "$PROJ"
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
-          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/AracaYansit.apk"
+          set -o pipefail
+          ./gradlew assembleRelease --no-daemon 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/Ayna.apk"
+
+      # Derleme hatalarını GitHub'da okunabilir uyarılara dönüştür.
+      - name: Hatalari raporla
+        if: failure()
+        run: |
+          grep -E "^e: |error:|What went wrong|Could not|FAILURE" build.log | head -60 | while IFS= read -r line; do
+            echo "::error::${line}"
+          done
 
       - name: Surum yayinla
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES: ${{ github.event.head_commit.message }}
         run: |
-          gh release create "v${{ github.run_number }}" AracaYansit.apk \
+          gh release create "v${{ github.run_number }}" Ayna.apk \
             --repo "${{ github.repository }}" \
             --title "Sürüm ${{ github.run_number }}" \
             --notes "${NOTES:-Yeni sürüm}" \
@@ -64,5 +74,5 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: AracaYansit-apk
-          path: AracaYansit.apk
+          name: Ayna-apk
+          path: Ayna.apk

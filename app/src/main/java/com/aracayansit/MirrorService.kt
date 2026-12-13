@@ -15,7 +15,7 @@ import androidx.core.content.IntentCompat
 
 /**
  * Ekran yakalama izni (MediaProjection) ön plan hizmeti içinde tutulmak zorunda.
- * Bu hizmet izni alır, MirrorManager'a verir ve bildirimi gösterir.
+ * Bu hizmet izni alır, AynaEngine'a verir ve bildirimi gösterir.
  */
 class MirrorService : Service() {
 
@@ -40,7 +40,7 @@ class MirrorService : Service() {
     private var started = false
 
     private val stateListener: () -> Unit = {
-        if (started && !MirrorManager.isProjecting) {
+        if (started && !AynaEngine.isProjecting) {
             stopForegroundCompat()
             stopSelf()
         } else if (started) {
@@ -53,12 +53,12 @@ class MirrorService : Service() {
     override fun onCreate() {
         super.onCreate()
         createChannel()
-        MirrorManager.addListener(stateListener)
+        AynaEngine.addListener(stateListener)
     }
 
     override fun onDestroy() {
-        MirrorManager.removeListener(stateListener)
-        MirrorManager.stop()
+        AynaEngine.removeListener(stateListener)
+        AynaEngine.stopMirror()
         super.onDestroy()
     }
 
@@ -66,7 +66,7 @@ class MirrorService : Service() {
         when (intent?.action) {
             ACTION_START -> handleStart(intent)
             ACTION_STOP -> {
-                MirrorManager.stop()
+                AynaEngine.stopMirror()
                 stopForegroundCompat()
                 stopSelf()
             }
@@ -97,7 +97,7 @@ class MirrorService : Service() {
             return
         }
         started = true
-        MirrorManager.start(projection)
+        AynaEngine.startMirror(projection)
     }
 
     private fun stopForegroundCompat() {
@@ -106,7 +106,7 @@ class MirrorService : Service() {
 
     private fun createChannel() {
         val nm = getSystemService(NotificationManager::class.java)
-        val channel = NotificationChannel(CHANNEL_ID, "Ekran yansıtma", NotificationManager.IMPORTANCE_LOW)
+        val channel = NotificationChannel(CHANNEL_ID, "Ayna", NotificationManager.IMPORTANCE_LOW)
         nm.createNotificationChannel(channel)
     }
 
@@ -123,12 +123,12 @@ class MirrorService : Service() {
         val stop = PendingIntent.getService(
             this, 1, stopIntent(this), PendingIntent.FLAG_IMMUTABLE
         )
-        val text = if (MirrorManager.isCarConnected) "Araç ekranına yansıtılıyor"
-        else "Hazır — Android Auto'da Araca Yansıt'ı açın"
+        val text = if (AynaEngine.isCarConnected) "Ekranınız araca yansıtılıyor"
+        else "Hazır — araç ekranında Ayna'yı açın"
 
         return Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_menu_slideshow)
-            .setContentTitle("Araca Yansıt")
+            .setSmallIcon(R.drawable.ic_stat_ayna)
+            .setContentTitle("Ayna")
             .setContentText(text)
             .setOngoing(true)
             .setContentIntent(openApp)
