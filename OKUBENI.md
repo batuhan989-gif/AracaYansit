@@ -1,106 +1,63 @@
-# Araca Yansıt
+# Ayna
 
-Samsung telefonunuzun ekranını Android Auto üzerinden Suzuki Vitara'nın 9" multimedya ekranına yansıtan küçük bir uygulama.
+Telefonunuzdaki uygulamaları (Netflix, YouTube, beIN, Exxen, Disney+, Tabii, Spotify, Gain, Alfa IPTV, BluTV, HBO Max…)
+Android Auto üzerinden aracın ekranında açan, gerektiğinde telefon ekranını da yansıtan kişisel bir uygulama.
 
-## Nasıl çalışır?
+## İki çalışma modu
 
-Suzuki'nin ekranı yalnızca Android Auto (ve CarPlay) konuşur; doğrudan "ekran yansıtma" (Miracast vb.) desteklemez.
-Bu uygulama Android Auto'ya kendini bir **navigasyon uygulaması** olarak tanıtır. Android Auto yalnızca navigasyon uygulamalarına
-araç ekranına serbestçe çizim yapma izni verir. Uygulama telefon ekranını yakalar ve bu alana çizer.
+| | Standart mod | Gelişmiş mod (Shizuku) |
+|---|---|---|
+| Uygulamalar nerede açılır | Telefonda açılır, ekran araca yansıtılır | Doğrudan araç ekranında, telefondan bağımsız |
+| Ekranı paylaş izni | Her seferinde gerekir | Gerekmez |
+| Araç ekranından dokunma | Yok | Var (Geri düğmesi dahil) |
+| Telefon kilitliyken | Durur | Sürer |
+| Telefon ekranını kapatma | Yalnızca karartma | Ekran tamamen söner |
+| Güncelleme | İndirilir, UnknownAuto ile kurulur | Tek dokunuşla kurulur |
 
-## 1) APK'yı derleyin (iki yoldan biri)
+Shizuku çalışıyorsa Ayna kendiliğinden gelişmiş moda geçer; çalışmıyorsa standart modda devam eder.
 
-**A. Android Studio ile (önerilen)**
-1. Bilgisayara Android Studio'yu kurun: https://developer.android.com/studio
-2. `File > Open` ile bu klasörü (`AracaYansit`) açın, Gradle senkronizasyonunun bitmesini bekleyin.
-   Android Studio Gradle/AGP sürümünü güncellemeyi önerirse kabul edebilirsiniz.
-3. Telefonda Geliştirici seçenekleri ve USB hata ayıklamayı açın (aşağıya bakın), telefonu USB ile bağlayın.
-4. Yeşil ▶ (Run) düğmesine basın. Uygulama telefona kurulur.
-   Ya da `Build > Build App Bundle(s) / APK(s) > Build APK(s)` ile `app-debug.apk` dosyasını alıp telefona kopyalayın.
+## Kurulum (bir kez)
 
-**B. GitHub ile (bilgisayara bir şey kurmadan)**
-GitHub'ın arayüzü İngilizcedir; düğme adları aşağıda İngilizce yazıldı.
+1. **APK'yı indirin:** Telefonda tarayıcıdan GitHub'a girin, bu depoda sağdaki **Releases** bölümünden en son
+   sürümdeki **Ayna.apk**'yı indirin.
+2. **Shizuku'yu başlatın:** Ayarlar → Geliştirici seçenekleri → **Kablosuz hata ayıklama**'yı açın, Shizuku'da **Başlat**.
+3. **UnknownAuto ile kurun:** UnknownAuto'da *Load APK* → Ayna.apk → *Install*. Play Protect sorarsa
+   *Daha fazla ayrıntı* → *Taramadan yükle*. (Önceki "Araca Yansıt" yüklüyse güncellenir; imza hatası verirse önce onu kaldırın.)
+4. **Ayna'yı açın** ve sırayla:
+   - **Gelişmiş mod** kartında **Shizuku iznini ver** → *Her zaman izin ver*.
+   - **İzinler** kartında **İzin ver** → "Diğer uygulamaların üzerinde göster"i açın.
+   - **Uygulamalarım**'da listeyi kontrol edin; **Düzenle** ile ekleyip çıkarabilirsiniz.
+5. Android Auto ayarlarında **Bilinmeyen kaynaklar** açık kalmalı (daha önce açtınız).
 
-1. **Hesap açın:** https://github.com/signup adresinden ücretsiz hesap oluşturun (zaten varsa giriş yapın).
-2. **Depo oluşturun:** Sağ üstteki **+** → **New repository**. *Repository name* kısmına `AracaYansit` yazın,
-   **Private** seçin, başka hiçbir kutuyu işaretlemeyin → **Create repository**.
-3. **Zip'i açın:** `AracaYansit.zip` dosyasını bilgisayarda bir klasöre çıkarın.
-4. **Dosyaları yükleyin:** Yeni deponun sayfasında **uploading an existing file** bağlantısına tıklayın.
-   Çıkardığınız `AracaYansit` klasörünün **içindekileri** (klasörün kendisini değil) seçip sayfaya sürükleyin:
-   `app`, `gradle`, `.github` klasörleri ve `build.gradle.kts`, `settings.gradle.kts`, `gradle.properties`,
-   `gradlew`, `gradlew.bat`, `OKUBENI.md`, `.gitignore` dosyaları.
-   - Mac'te nokta ile başlayan `.github` klasörü gizlidir; Finder'da **Cmd + Shift + .** ile görünür yapın.
-   - Yükleme bitince sayfanın altındaki **Commit changes** düğmesine basın.
-5. **Derlemeyi izleyin:** Deponun üst menüsünden **Actions** sekmesine geçin. "APK Derle" işi kendiliğinden başlar
-   (sarı daire = çalışıyor). 3–6 dakika sonra yeşil ✓ olur.
-   - Actions'ta hiçbir iş yoksa `.github` klasörü yüklenmemiştir: **Add file → Create new file** deyip dosya adına
-     `.github/workflows/build.yml` yazın, bu klasördeki aynı adlı dosyanın içeriğini yapıştırıp **Commit changes**'e basın.
-   - Kırmızı ✗ çıkarsa iş adına tıklayıp hata metnini kopyalayın ve düzeltme için paylaşın.
-6. **APK'yı indirin:** Yeşil ✓ olan işe tıklayın, sayfanın altındaki **Artifacts** bölümünde **AracaYansit-apk**'ya
-   tıklayın. Bir zip iner; içinde `app-debug.apk` vardır. (Bunu telefondan GitHub'a girip doğrudan da yapabilirsiniz.)
-7. **Telefona kurun:** Zip'i telefonda **Dosyalarım** uygulamasıyla açıp `app-debug.apk`'ya dokunun.
-   "Bilinmeyen uygulamaları yükle" izni sorulursa **Ayarlar**'a gidip izni verin, sonra **Yükle**.
-   Play Koruma uyarı verirse **Daha fazla ayrıntı → Yine de yükle** deyin (kendi derlediğiniz uygulama mağazada olmadığı için uyarır).
+## Kullanım
 
-Kodda değişiklik yaptığınızda dosyayı GitHub'a yeniden yüklemeniz yeterli; yeni APK kendiliğinden derlenir.
+- Telefonu araca bağlayın, araç ekranında Android Auto'dan **Ayna**'yı açın.
+- Ayna'nın ana ekranında kutucuklara dokunun: uygulama araç ekranında açılır.
+- Sağ üstteki düğmeler:
+  - **Ana ekran** – Ayna'ya döner (uygulama arka planda çalmaya devam eder, ör. Spotify).
+  - **Geri** – uygulamada geri gider.
+  - **Ekranı kapat / Ekranı aç** – telefonun ekranını söndürür; araçta görüntü sürer.
+  - **Kapat** – açık uygulamayı kapatır.
+- Kaydırmak için sağ alttaki **✥** (kaydır) düğmesine basıp parmağınızı sürükleyin.
+- **Telefon Ekranı** kutucuğu, telefonun ekranını olduğu gibi gösterir (telefonda **Ekranı paylaş** gerekir).
 
-## 2) Telefonda Android Auto geliştirici modunu açın (bir kez)
+### Telefon kilitliyken
 
-Play Store dışından kurulan Android Auto uygulamaları ancak bu ayarla görünür:
+Gelişmiş modda bir uygulama araçta açıkken telefonu güç tuşuyla kilitleyebilirsiniz: telefon kilit ekranında ve karanlık
+kalır, araçta oynatma sürer. Telefonu kullanmak için güç tuşuna bir kez daha basın. (Kilitlerken telefon ekranı
+bir anlığına yanıp sönebilir; bu normaldir.)
 
-1. **Ayarlar > Bağlı cihazlar > Android Auto** bölümünü açın.
-2. En alttaki **Sürüm** satırına art arda ~10 kez dokunun ve geliştirici modunu onaylayın.
-3. Sağ üstteki **⋮** menüsünden **Geliştirici ayarları**'nı açın.
-4. **Bilinmeyen kaynaklar** kutusunu işaretleyin.
-5. (Gerekirse) Android Auto ayarlarında **Başlatıcıyı özelleştir** bölümünden "Araca Yansıt"ın görünür olduğunu kontrol edin.
+## Bilinmesi gerekenler
 
-## 3) Kullanım
-
-1. Telefonu araca bağlayın (kablosuz Android Auto ya da USB).
-2. Telefonda **Araca Yansıt**'ı açıp **BAŞLAT**'a dokunun ve **Tüm ekranı paylaş** seçeneğini onaylayın.
-3. Araç ekranında Android Auto uygulama listesinden **Araca Yansıt**'ı açın. Telefon ekranınız görünür.
-4. Durdurmak için araç ekranındaki **Durdur** düğmesini, telefondaki **DURDUR** düğmesini ya da bildirimdeki **Durdur**'u kullanın.
-
-## Bilinen sınırlar
-
-- **Dokunmatik kontrol yok:** Araç ekranı yalnızca görüntüyü gösterir, telefonu telefondan kullanırsınız.
-- **Her seferinde izin:** Android güvenlik gereği "ekranı paylaş" iznini her başlatmada yeniden ister.
-- **Dikey ekran:** Telefon dikeyken görüntünün sağında ve solunda siyah boşluk kalır. Telefonu yatay çevirince ekran neredeyse tamamen dolar.
-- **Görüntü tam renklidir:** Telefon ekranı araca olduğu gibi, renkli aktarılır.
-- **Korumalı içerik:** Netflix, banka uygulamaları vb. siyah görünür (uygulamaların kendi koruması).
-- **Kilit ekranı:** Telefon kilitlenirse Android yansıtmayı durdurabilir.
-- **Android Auto güncellemeleri:** Google ileride mağaza dışı uygulamalara yeni kısıtlamalar getirebilir.
-- **Güvenlik:** Sürüş sırasında video veya telefon içeriğine bakmak dikkat dağıtır ve trafik kurallarına aykırı olabilir.
-  Uygulamayı park halindeyken kullanın.
-
-## Dosyalar
-
-- `MirrorManager.kt`: Ekran yakalama ile araç ekranına çizim arasındaki köprü
-- `MirrorService.kt`: Ekran yakalama iznini tutan ön plan hizmeti ve bildirimi
-- `MainActivity.kt`: Telefondaki BAŞLAT/DURDUR ekranı
-- `car/CarMirrorService.kt`, `car/MirrorScreen.kt`: Android Auto tarafı
-
-## Ek özellikler
-
-Uygulamada "Ek özellikler" bölümünden bir kez **"Diğer uygulamaların üzerinde göster"** iznini verin.
-
-- **Ekranı karart:** Araçtaki **Karart** düğmesi telefonun parlaklığını en alta indirir ve ekranın kendiliğinden
-  kapanmasını engeller. Araçtaki görüntü etkilenmez. **Aydınlat** ile normale döner.
-  Güç tuşuna basmayın: telefon kilitlenir ve görüntü durur.
-- **Harita:** Araçtaki **Harita** düğmesi Google Haritalar'ı telefonda küçük bir pencerede açar; pencere araçta da görünür.
-  Taşıma ve boyutlandırma telefondan yapılır. Tam ekran açılırsa Samsung'un "Açılır pencere" özelliğini kullanın.
+- Netflix, Disney+, HBO Max, beIN, Exxen, BluTV, Gain ve Tabii içeriklerini kopya korumasıyla oynatır;
+  bu uygulamalarda video araç ekranında **siyah** görünebilir. Bu, Android'in kuralıdır ve aşılamaz.
+  YouTube, Spotify ve IPTV oynatıcılar sorunsuz çalışır.
+- Videoları yalnızca araç park hâlindeyken izleyin.
+- Telefon yeniden başlayınca Shizuku durur: Kablosuz hata ayıklamayı açıp Shizuku'da Başlat'a basın.
+  Shizuku kapalıyken Ayna standart modda çalışır.
 
 ## Güncellemeler
 
-Her derlemede GitHub otomatik olarak yeni bir **sürüm (Release)** yayınlar. Uygulamadaki
-**GÜNCELLEMELERİ DENETLE** düğmesi yeni sürümü bulursa APK'yı telefonun **İndirilenler** klasörüne indirir.
-
-Android Auto yalnızca "Google Play'den kurulmuş" görünen uygulamaları gösterdiği için yeni APK'yı
-**UnknownAuto** ile kurun (Shizuku'yu o an çalıştırmanız gerekir). Normal yolla kurarsanız uygulama Android Auto'dan kaybolur.
-
-Bunun çalışması için bir kez yapılacaklar:
-1. Depo **Public** olmalı (Settings → General → en alttaki *Danger Zone* → *Change visibility*).
-2. **KEYSTORE_BASE64** adlı secret eklenmeli (Settings → Secrets and variables → Actions → *New repository secret*),
-   değeri `KEYSTORE_BASE64.txt` dosyasının içeriği. Bu dosyayı kaybetmeyin: kaybolursa güncellemeler üst üste kurulamaz.
-
-Güncellemeleri Claude doğrudan bu depoya gönderir; GitHub yeni sürümü derleyip yayınlar.
+Her derlemede GitHub yeni bir **sürüm (Release)** yayınlar. Ayna'daki **Güncelleme** kartı yeni sürümü bulur:
+Shizuku bağlıysa tek dokunuşla kurar, değilse APK'yı İndirilenler'e indirir (UnknownAuto ile kurulur).
+Bunun için depo **Public** olmalı (Settings → Danger Zone → Change visibility).

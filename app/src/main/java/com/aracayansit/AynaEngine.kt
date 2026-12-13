@@ -95,7 +95,12 @@ object AynaEngine {
             ContextCompat.RECEIVER_EXPORTED
         )
         AppCatalog.addListener { requestDraw() }
-        ShellClient.addListener { requestDraw(); notifyListeners() }
+        ShellClient.addListener {
+            // Shizuku bağlantısı koptuysa sahne de gitmiştir: durumu sıfırla.
+            if (!ShellClient.isConnected && isStageActive) forgetStage()
+            requestDraw()
+            notifyListeners()
+        }
         scheduleClockTick()
     }
 
@@ -380,6 +385,21 @@ object AynaEngine {
             render.post { reader?.close(); stageBitmap = null }
         }
         if (isPhoneScreenOff && !isProjecting) setPhoneScreenOff(false)
+    }
+
+    /** Shizuku servisi öldüğünde: sahne zaten yok, yalnızca kendi durumumuzu temizle. */
+    private fun forgetStage() {
+        isStageActive = false
+        stageApp = null
+        val reader = stageReader
+        stageReader = null
+        render.post { reader?.close(); stageBitmap = null }
+        if (mode == Mode.STAGE) mode = Mode.HOME
+        if (isPhoneScreenOff) {
+            isPhoneScreenOff = false
+            releaseWakeLock()
+        }
+        message("Gelişmiş mod bağlantısı koptu. Shizuku'yu yeniden başlatın.")
     }
 
     // ------------------------------------------------------------------
