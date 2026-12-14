@@ -426,6 +426,35 @@ private fun PermissionsCard(state: UiState, actions: AynaActions) {
                 SoftButton("İzin ver", actions::requestOverlayPermission)
             }
         }
+        Spacer(Modifier.height(16.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Shizuku (gelişmiş mod)", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                Text(
+                    when {
+                        state.shizukuConnected -> "Bağlı. Uygulamalar doğrudan araç ekranında açılır."
+                        !state.shizukuRunning -> "Shizuku çalışmıyor. Shizuku uygulamasında Başlat'a basın."
+                        !state.shizukuPermission -> "Shizuku çalışıyor; Ayna'ya izin verin."
+                        else -> "Bağlanıyor…"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AynaColors.TextMuted
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            if (state.shizukuConnected) {
+                Icon(Icons.Rounded.CheckCircle, null, tint = AynaColors.Green)
+            } else {
+                SoftButton(
+                    when {
+                        !state.shizukuRunning -> "Aç"
+                        !state.shizukuPermission -> "İzin ver"
+                        else -> "Bağlan"
+                    },
+                    actions::shizukuAction
+                )
+            }
+        }
     }
 }
 
