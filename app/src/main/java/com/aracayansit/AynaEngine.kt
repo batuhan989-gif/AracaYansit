@@ -91,7 +91,8 @@ object AynaEngine {
     fun init(context: Context) {
         appContext = context.applicationContext
         ContextCompat.registerReceiver(
-            appContext, screenReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF),
+            appContext, screenReceiver,
+            IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON) },
             ContextCompat.RECEIVER_EXPORTED
         )
         AppCatalog.addListener { requestDraw() }
@@ -395,10 +396,7 @@ object AynaEngine {
         stageReader = null
         render.post { reader?.close(); stageBitmap = null }
         if (mode == Mode.STAGE) mode = Mode.HOME
-        if (isPhoneScreenOff) {
-            isPhoneScreenOff = false
-            releaseWakeLock()
-        }
+        markPhoneScreenOn()
         message("Gelişmiş mod bağlantısı koptu. Shizuku'yu yeniden başlatın.")
     }
 
@@ -422,6 +420,30 @@ object AynaEngine {
         try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Exception) {}
     }
 
+    // Ekran durumu takibi:
+    //  - isPhoneScreenOff: panel Ayna tarafından karartıldı (sistem kendini "açık" sanıyor).
+    //  - pendingPanelOff: kilitlenme sonrası uyandırdık; ekran tamamen açılınca paneli karartacağız.
+    private var pendingPanelOff = false
+    private var selfWakeAt = 0L
+
+    /** Panel karanlık tutulurken sistem kendiliğinden yakarsa (bildirim vb.) yeniden karart. */
+    private val panelGuard = object : Runnable {
+        override fun run() {
+            if (!isPhoneScreenOff) return
+            if (!pendingPanelOff && canUseStage) shell.execute {
+                try { ShellClient.setScreenPower(false) } catch (_: Exception) {}
+            }
+            main.postDelayed(this, 4000)
+        }
+    }
+
+    private fun startPanelGuard() {
+        main.removeCallbacks(panelGuard)
+        main.postDelayed(panelGuard, 4000)
+    }
+
+    private fun stopPanelGuard() = main.removeCallbacks(panelGuard)
+
     /** Telefonun ekran panelini söndürür; sistem uyanık kalır, araçta görüntü sürer. */
     fun setPhoneScreenOff(off: Boolean) = onMain {
         if (off == isPhoneScreenOff) return@onMain
@@ -431,6 +453,8 @@ object AynaEngine {
         }
         if (off) acquireWakeLock()
         isPhoneScreenOff = off
+        pendingPanelOff = false
+        if (off) startPanelGuard() else stopPanelGuard()
         notifyListeners()
         shell.execute {
             val ok = try { ShellClient.setScreenPower(!off); true } catch (e: Exception) {
@@ -440,6 +464,7 @@ object AynaEngine {
                 if (!off) releaseWakeLock()
                 if (!ok && off) {
                     isPhoneScreenOff = false
+                    stopPanelGuard()
                     releaseWakeLock()
                     message("Telefon ekranı kapatılamadı.")
                     notifyListeners()
@@ -448,55 +473,88 @@ object AynaEngine {
         }
     }
 
+    /** Telefon ekranı artık normal açık: Ayna'nın bildiği durumu sıfırla. */
+    private fun markPhoneScreenOn() {
+        val changed = isPhoneScreenOff
+        isPhoneScreenOff = false
+        pendingPanelOff = false
+        stopPanelGuard()
+        releaseWakeLock()
+        if (changed) notifyListeners()
+    }
+
     /** Telefonu gerçekten uyku moduna al (araçtan inildiğinde). */
     private fun sleepPhone() {
-        isPhoneScreenOff = false
-        releaseWakeLock()
+        markPhoneScreenOn()
         if (canUseStage) shell.execute {
             try { ShellClient.key(-1, KeyEvent.KEYCODE_SLEEP) } catch (_: Exception) {}
         }
     }
 
+    private val applyPendingPanelOff = Runnable {
+        if (pendingPanelOff && isPhoneScreenOff) {
+            pendingPanelOff = false
+            shell.execute {
+                try { ShellClient.setScreenPower(false) } catch (e: Exception) {
+                    Log.w(TAG, "Panel karartılamadı", e)
+                }
+            }
+            startPanelGuard()
+        }
+    }
+
     /**
-     * Güç tuşuyla kilitlenince: sahne açıksa telefonu hemen uyandırıp panelini karanlık tutarız.
-     * Telefon kilit ekranında kalır (güvenli), araçta uygulama sürer.
-     * Panel zaten karanlıkken güç tuşuna basılırsa telefon ekranı normal şekilde açılır.
+     * Güç tuşu davranışı (gelişmiş modda):
+     *  - Telefon ekranı açıkken basılırsa ve araçta uygulama açıksa: telefon kilitlenir ve karanlık kalır,
+     *    araçta oynatma sürer (sistemi hemen uyandırıp paneli karartırız).
+     *  - Panel Ayna tarafından karartılmışken basılırsa: telefon ekranı normal şekilde açılır.
+     * Ekran başka bir yolla açılırsa (SCREEN_ON) Ayna'nın durumu da buna göre düzeltilir.
      */
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action != Intent.ACTION_SCREEN_OFF) return
-            val stageRunning = isStageActive && isCarConnected
-            if (!canUseStage || !AppCatalog.keepRunningWhenLocked || !stageRunning) {
-                if (isPhoneScreenOff) {
-                    isPhoneScreenOff = false
-                    releaseWakeLock()
-                    notifyListeners()
-                }
-                return
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> onSystemScreenOff()
+                Intent.ACTION_SCREEN_ON -> onSystemScreenOn()
             }
-            if (isPhoneScreenOff) {
-                // Panel karanlıkken güç tuşu: kullanıcı telefonu kullanmak istiyor.
-                isPhoneScreenOff = false
-                releaseWakeLock()
-                shell.execute {
-                    try { ShellClient.key(-1, KeyEvent.KEYCODE_WAKEUP) } catch (_: Exception) {}
-                }
-            } else {
-                // Telefon kilitlendi: sistemi uyandır, paneli karanlık tut, sahne sürsün.
-                acquireWakeLock()
-                isPhoneScreenOff = true
-                shell.execute {
-                    try {
-                        ShellClient.key(-1, KeyEvent.KEYCODE_WAKEUP)
-                        Thread.sleep(350)
-                        ShellClient.setScreenPower(false)
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Kilitliyken devam ettirilemedi", e)
-                    }
-                }
-            }
-            notifyListeners()
         }
+    }
+
+    private fun onSystemScreenOff() {
+        if (isPhoneScreenOff && !pendingPanelOff) {
+            // Panel karanlıkken güç tuşu: kullanıcı telefonu kullanmak istiyor.
+            markPhoneScreenOn()
+            if (canUseStage) {
+                selfWakeAt = SystemClock.uptimeMillis()
+                shell.execute { try { ShellClient.key(-1, KeyEvent.KEYCODE_WAKEUP) } catch (_: Exception) {} }
+            }
+            return
+        }
+        val stageRunning = isStageActive && isCarConnected
+        if (canUseStage && AppCatalog.keepRunningWhenLocked && stageRunning) {
+            // Telefon kilitlendi: sistemi uyandır; ekran açılınca paneli karart. Sahne sürer.
+            acquireWakeLock()
+            isPhoneScreenOff = true
+            pendingPanelOff = true
+            selfWakeAt = SystemClock.uptimeMillis()
+            notifyListeners()
+            shell.execute { try { ShellClient.key(-1, KeyEvent.KEYCODE_WAKEUP) } catch (_: Exception) {} }
+            // Yedek: SCREEN_ON gelmezse de karart.
+            main.removeCallbacks(applyPendingPanelOff)
+            main.postDelayed(applyPendingPanelOff, 1500)
+        } else {
+            markPhoneScreenOn()
+        }
+    }
+
+    private fun onSystemScreenOn() {
+        if (pendingPanelOff) {
+            // Kendi uyandırmamız: ekran tamamen açıldıktan hemen sonra karart.
+            main.removeCallbacks(applyPendingPanelOff)
+            main.postDelayed(applyPendingPanelOff, 300)
+            return
+        }
+        // Ekran bizim dışımızda bir yolla açıldı: artık karanlık değil.
+        if (isPhoneScreenOff && SystemClock.uptimeMillis() - selfWakeAt > 2500) markPhoneScreenOn()
     }
 
     // ------------------------------------------------------------------

@@ -189,7 +189,7 @@ class ShellService() : Binder() {
         releaseAppDisplay()
         val dm = displayManager()
         var flags = FLAG_PUBLIC or FLAG_PRESENTATION or FLAG_OWN_CONTENT_ONLY or
-            FLAG_SUPPORTS_TOUCH or FLAG_ROTATES_WITH_CONTENT or FLAG_DESTROY_CONTENT_ON_REMOVAL
+            FLAG_SUPPORTS_TOUCH or FLAG_DESTROY_CONTENT_ON_REMOVAL
         if (Build.VERSION.SDK_INT >= 33) {
             flags = flags or FLAG_TRUSTED or FLAG_OWN_DISPLAY_GROUP or
                 FLAG_ALWAYS_UNLOCKED or FLAG_TOUCH_FEEDBACK_DISABLED
@@ -207,7 +207,20 @@ class ShellService() : Binder() {
             )
         } ?: throw IllegalStateException("Sanal ekran oluşturulamadı")
         appDisplay = vd
-        return vd.display.displayId
+        val id = vd.display.displayId
+        lockOrientation(id)
+        return id
+    }
+
+    /**
+     * Araç ekranı hep yatay ve düz kalsın: uygulamalar dikey isterse ekran dönmez,
+     * dikey uygulama yatay ekranın ortasında (kenarlı) gösterilir. Dokunuşlar da kaymaz.
+     */
+    private fun lockOrientation(displayId: Int) {
+        val d = displayId.toString()
+        try { exec("cmd", "window", "set-ignore-orientation-request", "-d", d, "true") } catch (_: Exception) {}
+        try { exec("cmd", "window", "user-rotation", "-d", d, "lock", "0") } catch (_: Exception) {}
+        try { exec("cmd", "window", "fixed-to-user-rotation", "-d", d, "enabled") } catch (_: Exception) {}
     }
 
     private fun releaseAppDisplay() {

@@ -25,8 +25,33 @@ class AynaCarScreen(carContext: CarContext) : Screen(carContext) {
 
     private var lastState: String? = null
 
+    /** Uygulama açıkken düğmeler gizli; "Menü"ye dokununca açılır. */
+    private var menuOpen = false
+    /** Android Auto'nun kaydırma (✥) modu açık mı? Açıkken menü kendiliğinden kapanmaz. */
+    private var panMode = false
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val autoClose = Runnable { if (!panMode) closeMenu() }
+
+    private fun openMenu() {
+        menuOpen = true
+        handler.removeCallbacks(autoClose)
+        handler.postDelayed(autoClose, 8000)
+        invalidate()
+    }
+
+    private fun closeMenu() {
+        handler.removeCallbacks(autoClose)
+        if (!menuOpen) return
+        menuOpen = false
+        invalidate()
+    }
+
+    /** Menüdeki bir düğmeye basılınca işi yap ve menüyü kapat. */
+    private fun menuAction(title: String, onClick: () -> Unit): Action =
+        action(title) { onClick(); closeMenu() }
+
     private fun stateKey(): String = listOf(
-        AynaEngine.mode, AynaEngine.isProjecting, AynaEngine.canUseStage,
+        menuOpen, panMode, AynaEngine.mode, AynaEngine.isProjecting, AynaEngine.canUseStage,
         AynaEngine.isPhoneScreenOff, PhoneControls.isDimmed, PhoneControls.hasOverlayPermission
     ).joinToString("|")
 
@@ -57,6 +82,11 @@ class AynaCarScreen(carContext: CarContext) : Screen(carContext) {
         }
 
         override fun onClick(x: Float, y: Float) {
+            // Menü açıkken ekrana dokunmak yalnızca menüyü kapatır.
+            if (menuOpen && AynaEngine.mode != AynaEngine.Mode.HOME) {
+                closeMenu()
+                return
+            }
             AynaEngine.onCarClick(x, y)
         }
 
@@ -76,6 +106,7 @@ class AynaCarScreen(carContext: CarContext) : Screen(carContext) {
             }
 
             override fun onDestroy(owner: LifecycleOwner) {
+                handler.removeCallbacks(autoClose)
                 AynaEngine.removeListener(stateListener)
                 AynaEngine.removeMessageListener(messageListener)
                 PhoneControls.removeListener(stateListener)
@@ -91,11 +122,11 @@ class AynaCarScreen(carContext: CarContext) : Screen(carContext) {
     /** Telefon ekranı düğmesi: Shizuku varsa paneli söndürür, yoksa karartır. */
     private fun powerAction(): Action? = when {
         AynaEngine.canUseStage ->
-            action(if (AynaEngine.isPhoneScreenOff) "Ekranı aç" else "Ekranı kapat") {
+            menuAction(if (AynaEngine.isPhoneScreenOff) "Ekranı aç" else "Ekranı kapat") {
                 AynaEngine.setPhoneScreenOff(!AynaEngine.isPhoneScreenOff)
             }
         AynaEngine.isProjecting && PhoneControls.hasOverlayPermission ->
-            action(if (PhoneControls.isDimmed) "Aydınlat" else "Karart") {
+            menuAction(if (PhoneControls.isDimmed) "Aydınlat" else "Karart") {
                 PhoneControls.setDimmed(!PhoneControls.isDimmed)
             }
         else -> null
@@ -106,32 +137,44 @@ class AynaCarScreen(carContext: CarContext) : Screen(carContext) {
         val strip = ActionStrip.Builder()
         val power = powerAction()
 
-        when (AynaEngine.mode) {
+        val inApp = AynaEngine.mode != AynaEngine.Mode.HOME
+        if (inApp && !menuOpen) {
+            // Uygulama açıkken: yalnızca küçük bir "Menü" düğmesi, ekranın geri kalanı serbest.
+            strip.addAction(action("Menü") { openMenu() })
+        } else when (AynaEngine.mode) {
             AynaEngine.Mode.HOME -> {
                 strip.addAction(action("Uygulamalar") { screenManager.push(AppGridScreen(carContext)) })
                 strip.addAction(action("Telefon") { AynaEngine.showPhoneScreen() })
                 power?.let { strip.addAction(it) }
             }
             AynaEngine.Mode.STAGE -> {
-                strip.addAction(action("Ana ekran") { AynaEngine.goHome() })
-                strip.addAction(action("Geri") { AynaEngine.back() })
+                strip.addAction(menuAction("Ana ekran") { AynaEngine.goHome() })
+                strip.addAction(menuAction("Geri") { AynaEngine.back() })
                 power?.let { strip.addAction(it) }
-                strip.addAction(action("Kapat") { AynaEngine.closeCurrent() })
+                strip.addAction(menuAction("Kapat") { AynaEngine.closeCurrent() })
             }
             AynaEngine.Mode.MIRROR -> {
-                strip.addAction(action("Ana ekran") { AynaEngine.goHome() })
-                if (AynaEngine.canUseStage) strip.addAction(action("Geri") { AynaEngine.back() })
+                strip.addAction(menuAction("Ana ekran") { AynaEngine.goHome() })
+                if (AynaEngine.canUseStage) strip.addAction(menuAction("Geri") { AynaEngine.back() })
                 power?.let { strip.addAction(it) }
-                strip.addAction(action("Durdur") { AynaEngine.closeCurrent() })
+                strip.addAction(menuAction("Durdur") { AynaEngine.closeCurrent() })
             }
         }
 
         val builder = NavigationTemplate.Builder().setActionStrip(strip.build())
-        val touchable = AynaEngine.canUseStage &&
-            (AynaEngine.mode == AynaEngine.Mode.STAGE || AynaEngine.mode == AynaEngine.Mode.MIRROR)
-        if (touchable) {
-            // "Kaydır" düğmesi: Android Auto sürükleme hareketlerini ancak bu modda gönderir.
+        val touchable = AynaEngine.canUseStage && inApp
+        if (touchable && (menuOpen || panMode)) {
+            // "Kaydır" (✥) düğmesi yalnızca menü açıkken: Android Auto sürükleme hareketlerini bu modda gönderir.
             builder.setMapActionStrip(ActionStrip.Builder().addAction(Action.PAN).build())
+            builder.setPanModeListener { inPanMode ->
+                panMode = inPanMode
+                if (!inPanMode) {
+                    // Kaydırma bitti: menüyü birazdan kapat.
+                    handler.removeCallbacks(autoClose)
+                    handler.postDelayed(autoClose, 3000)
+                }
+                invalidate()
+            }
         }
         return builder.build()
     }

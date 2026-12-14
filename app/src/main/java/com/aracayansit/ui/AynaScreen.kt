@@ -84,7 +84,7 @@ data class UiState(
     val favorites: List<AppCatalog.AppEntry> = emptyList(),
     val autoScreenOff: Boolean = true,
     val keepRunningLocked: Boolean = true,
-    val forceLandscape: Boolean = true,
+    val forceLandscape: Boolean = false,
     val versionCode: Int = 0,
     val updateStatus: String = "",
     val updateButton: String = "GÜNCELLEMELERİ DENETLE",
@@ -340,8 +340,8 @@ private fun PhoneScreenCard(state: UiState, actions: AynaActions) {
             enabled = state.shizukuConnected
         )
         SettingSwitch(
-            "Ekran paylaşımında yatay mod",
-            "Paylaşım sırasında telefon yatay döner, görüntü araç ekranını tam doldurur.",
+            "Telefon ekranını gösterirken yataya çevir",
+            "Araçta \"Telefon Ekranı\" açıkken telefon yatay döner, görüntü araç ekranını doldurur. Kapalıyken telefon hiç dönmez.",
             state.forceLandscape,
             actions::setForceLandscape,
             enabled = state.overlayPermission

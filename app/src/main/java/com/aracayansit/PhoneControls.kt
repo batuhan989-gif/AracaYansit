@@ -47,7 +47,12 @@ object PhoneControls {
     fun init(context: Context) {
         appContext = context.applicationContext
         AynaEngine.addListener {
-            if (AynaEngine.isProjecting) attachOverlay() else detachOverlay()
+            if (AynaEngine.isProjecting) {
+                attachOverlay()
+                updateOverlay() // mod değişince yatay zorlama açılıp kapansın
+            } else {
+                detachOverlay()
+            }
         }
         AppCatalog.addListener { onMain { updateOverlay() } }
     }
@@ -105,7 +110,9 @@ object PhoneControls {
     ).apply {
         gravity = Gravity.TOP or Gravity.START
         screenBrightness = if (isDimmed) 0f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-        screenOrientation = if (AppCatalog.forceLandscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        // Yalnızca araçta telefon ekranı gösterilirken ve ayar açıksa telefonu yatay döndür.
+        screenOrientation = if (AppCatalog.forceLandscape && AynaEngine.mode == AynaEngine.Mode.MIRROR)
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     }
 

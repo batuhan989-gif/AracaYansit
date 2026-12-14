@@ -33,12 +33,14 @@ Shizuku çalışıyorsa Ayna kendiliğinden gelişmiş moda geçer; çalışmıy
 
 - Telefonu araca bağlayın, araç ekranında Android Auto'dan **Ayna**'yı açın.
 - Ayna'nın ana ekranında kutucuklara dokunun: uygulama araç ekranında açılır.
-- Sağ üstteki düğmeler:
+- Uygulama açıkken sağ üstte yalnızca küçük bir **Menü** düğmesi durur; ekranın geri kalanı dokunmaya açıktır.
+  Menü'ye dokununca düğmeler açılır, bir işlem yapınca ya da 8 saniye sonra kendiliğinden kapanır:
   - **Ana ekran** – Ayna'ya döner (uygulama arka planda çalmaya devam eder, ör. Spotify).
   - **Geri** – uygulamada geri gider.
   - **Ekranı kapat / Ekranı aç** – telefonun ekranını söndürür; araçta görüntü sürer.
   - **Kapat** – açık uygulamayı kapatır.
-- Kaydırmak için sağ alttaki **✥** (kaydır) düğmesine basıp parmağınızı sürükleyin.
+- Kaydırmak için Menü'yü açıp sağ alttaki **✥** (kaydır) düğmesine basın ve parmağınızı sürükleyin.
+- Araç ekranı uygulamalara göre dönmez; dikey çalışan ekranlar (ör. Netflix profil seçimi) ortada düz gösterilir.
 - **Telefon Ekranı** kutucuğu, telefonun ekranını olduğu gibi gösterir (telefonda **Ekranı paylaş** gerekir).
 
 ### Telefon kilitliyken

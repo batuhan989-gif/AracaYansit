@@ -165,9 +165,10 @@ object AppCatalog {
         get() = prefs.getBoolean("keep_running_locked", true)
         set(v) { prefs.edit().putBoolean("keep_running_locked", v).apply(); notifyListeners() }
 
+    /** Ekran paylaşımında telefonu yataya zorla (varsayılan kapalı: telefon dönmesin). */
     var forceLandscape: Boolean
-        get() = prefs.getBoolean("force_landscape", true)
-        set(v) { prefs.edit().putBoolean("force_landscape", v).apply(); notifyListeners() }
+        get() = prefs.getBoolean("force_landscape_v2", false)
+        set(v) { prefs.edit().putBoolean("force_landscape_v2", v).apply(); notifyListeners() }
 
     var safetyNoticeShown: Boolean
         get() = prefs.getBoolean("safety_notice", false)
