@@ -1,9 +1,11 @@
 package com.aracayansit.ui
 
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -62,5 +64,8 @@ private val typography = Typography(
 
 @Composable
 fun AynaTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = colorScheme, typography = typography, content = content)
+    MaterialTheme(colorScheme = colorScheme, typography = typography) {
+        // Rengi belirtilmemiş bütün yazılar (başlıklar dahil) beyaz olsun.
+        CompositionLocalProvider(LocalContentColor provides AynaColors.Text, content = content)
+    }
 }
