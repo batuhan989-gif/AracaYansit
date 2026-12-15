@@ -18,7 +18,25 @@ import java.util.concurrent.CopyOnWriteArraySet
  */
 object AppCatalog {
 
-    data class AppEntry(val packageName: String, val label: String, val component: ComponentName)
+    /**
+     * Bir kutucuk: telefondaki bir uygulama ya da (url doluysa) tarayıcıda açılan bir web sitesi.
+     * Web kutucuklarında packageName "web:..." biçimindedir, component tarayıcıyı gösterir.
+     */
+    data class AppEntry(
+        val packageName: String,
+        val label: String,
+        val component: ComponentName,
+        val url: String? = null,
+        val iconPackage: String = packageName,
+    )
+
+    /** Tarayıcıda açılan hazır kısayollar. */
+    private val WEB_SHORTCUTS = listOf(
+        Triple("web:netflix", "Netflix (Web)", "https://www.netflix.com/browse") to "com.netflix.mediaclient",
+    )
+
+    /** Tercih sırasına göre tarayıcılar. */
+    private val BROWSERS = listOf("com.android.chrome", "com.sec.android.app.sbrowser", "org.mozilla.firefox")
 
     private const val PREFS = "ayna"
     private const val KEY_FAVORITES = "favorites"
@@ -81,10 +99,21 @@ object AppCatalog {
                 )
             }
             .distinctBy { it.packageName }
-            .sortedWith { a, b -> collator.compare(a.label, b.label) }
-            .toList()
+            .toMutableList()
+        list += webShortcuts(list)
+        list.sortWith { a, b -> collator.compare(a.label, b.label) }
         installedCache = list
         return list
+    }
+
+    private fun webShortcuts(apps: List<AppEntry>): List<AppEntry> {
+        val browser = BROWSERS.firstNotNullOfOrNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
+            ?: return emptyList()
+        return WEB_SHORTCUTS.map { (info, iconPkg) ->
+            val (id, label, url) = info
+            val icon = if (apps.any { it.packageName == iconPkg }) iconPkg else browser.packageName
+            AppEntry(id, label, browser.component, url, icon)
+        }
     }
 
     fun find(packageName: String): AppEntry? = installedApps().firstOrNull { it.packageName == packageName }
@@ -146,8 +175,9 @@ object AppCatalog {
     fun icon(packageName: String, sizePx: Int): Bitmap? {
         val key = "$packageName@$sizePx"
         iconCache.get(key)?.let { return it }
+        val iconPackage = if (packageName.startsWith("web:")) find(packageName)?.iconPackage ?: return null else packageName
         return try {
-            val bmp = appContext.packageManager.getApplicationIcon(packageName).toBitmap(sizePx, sizePx)
+            val bmp = appContext.packageManager.getApplicationIcon(iconPackage).toBitmap(sizePx, sizePx)
             iconCache.put(key, bmp)
             bmp
         } catch (_: Exception) {

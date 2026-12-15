@@ -22,7 +22,8 @@ object ShellProtocol {
     const val TX_KEY = TX_FIRST + 8
     const val TX_DISPLAY_STATE = TX_FIRST + 9
     const val TX_WAKE_DISPLAY = TX_FIRST + 10
-    const val TX_LAST = TX_WAKE_DISPLAY
+    const val TX_START_URL = TX_FIRST + 11
+    const val TX_LAST = TX_START_URL
 
     /** Dokunma/tuş için özel ekran numaraları. */
     const val DISPLAY_STAGE = -100

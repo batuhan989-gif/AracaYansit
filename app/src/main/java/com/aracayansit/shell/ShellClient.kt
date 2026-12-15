@@ -123,6 +123,12 @@ object ShellClient {
     fun startActivity(kind: Int, component: String): String =
         call(ShellProtocol.TX_START_ACTIVITY, { it.writeInt(kind); it.writeString(component) }) { it.readString() ?: "" }
 
+    /** Bir web adresini verilen tarayıcıyla sanal ekranda açar. */
+    fun startUrl(kind: Int, url: String, browserPackage: String): String =
+        call(ShellProtocol.TX_START_URL, {
+            it.writeInt(kind); it.writeString(url); it.writeString(browserPackage)
+        }) { it.readString() ?: "" }
+
     /** Sanal ekranın numarası ve durumu (Display.STATE_ON = 2). Yoksa numara -1. */
     fun displayState(kind: Int): Pair<Int, Int> =
         call(ShellProtocol.TX_DISPLAY_STATE, { it.writeInt(kind) }) { it.readInt() to it.readInt() }

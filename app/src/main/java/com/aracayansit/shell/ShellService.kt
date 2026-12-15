@@ -122,6 +122,18 @@ class ShellService() : Binder() {
                     reply?.writeInt(display?.displayId ?: -1)
                     reply?.writeInt(display?.state ?: 0)
                 }
+                ShellProtocol.TX_START_URL -> {
+                    val kind = data.readInt()
+                    val url = data.readString() ?: ""
+                    val pkg = data.readString() ?: ""
+                    val id = displays[kind]?.display?.displayId ?: throw IllegalStateException("Sanal ekran yok")
+                    val out = exec(
+                        "am", "start", "--display", id.toString(), "--windowingMode", "1",
+                        "-f", "0x10000000", "-a", "android.intent.action.VIEW", "-d", url, "-p", pkg
+                    )
+                    reply?.writeNoException()
+                    reply?.writeString(out)
+                }
                 ShellProtocol.TX_WAKE_DISPLAY -> {
                     wakeDisplay(data.readInt())
                     reply?.writeNoException()

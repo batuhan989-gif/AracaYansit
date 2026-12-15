@@ -83,10 +83,16 @@ object PhoneControls {
     // ------------------------------------------------------------------
 
     fun launchOnPhone(app: AppCatalog.AppEntry) = onMain {
-        val intent = Intent(Intent.ACTION_MAIN)
-            .addCategory(Intent.CATEGORY_LAUNCHER)
-            .setComponent(app.component)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        val intent = if (app.url != null) {
+            Intent(Intent.ACTION_VIEW, android.net.Uri.parse(app.url))
+                .setPackage(app.component.packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        } else {
+            Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .setComponent(app.component)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        }
         try {
             appContext.startActivity(intent)
         } catch (e: Exception) {

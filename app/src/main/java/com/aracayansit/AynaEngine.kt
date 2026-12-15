@@ -187,7 +187,9 @@ object AynaEngine {
             val component = entry.component.flattenToShortString()
             shell.execute {
                 try {
-                    val out = ShellClient.startActivity(ShellProtocol.KIND_STAGE, component)
+                    val url = entry.url
+                    val out = if (url != null) ShellClient.startUrl(ShellProtocol.KIND_STAGE, url, entry.component.packageName)
+                    else ShellClient.startActivity(ShellProtocol.KIND_STAGE, component)
                     AynaLog.log("Sahnede açıldı: ${entry.label} → $out")
                     if (out.contains("Error", ignoreCase = true)) message("${entry.label} açılamadı: $out")
                 } catch (e: Exception) {
