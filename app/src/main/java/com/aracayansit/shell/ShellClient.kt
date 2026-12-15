@@ -102,26 +102,35 @@ object ShellClient {
 
     fun setScreenPower(on: Boolean) = call(ShellProtocol.TX_SCREEN_POWER, { it.writeInt(if (on) 1 else 0) }) {}
 
-    fun createAppDisplay(surface: Surface, width: Int, height: Int, dpi: Int): Int =
+    /** kind: ShellProtocol.KIND_STAGE (uygulamalar) ya da KIND_MAP (harita penceresi). */
+    fun createDisplay(kind: Int, surface: Surface, width: Int, height: Int, dpi: Int): Int =
         call(ShellProtocol.TX_CREATE_DISPLAY, {
+            it.writeInt(kind)
             surface.writeToParcel(it, 0)
             it.writeInt(width); it.writeInt(height); it.writeInt(dpi)
         }) { it.readInt() }
 
-    fun setAppDisplaySurface(surface: Surface) =
-        call(ShellProtocol.TX_SET_SURFACE, { surface.writeToParcel(it, 0) }) {}
+    fun setDisplaySurface(kind: Int, surface: Surface) =
+        call(ShellProtocol.TX_SET_SURFACE, { it.writeInt(kind); surface.writeToParcel(it, 0) }) {}
 
-    fun resizeAppDisplay(width: Int, height: Int, dpi: Int) =
+    fun resizeDisplay(kind: Int, width: Int, height: Int, dpi: Int) =
         call(ShellProtocol.TX_RESIZE_DISPLAY, {
-            it.writeInt(width); it.writeInt(height); it.writeInt(dpi)
+            it.writeInt(kind); it.writeInt(width); it.writeInt(height); it.writeInt(dpi)
         }) {}
 
-    fun releaseAppDisplay() = call(ShellProtocol.TX_RELEASE_DISPLAY, {}) {}
+    fun releaseDisplay(kind: Int) = call(ShellProtocol.TX_RELEASE_DISPLAY, { it.writeInt(kind) }) {}
 
-    fun startActivityOnAppDisplay(component: String): String =
-        call(ShellProtocol.TX_START_ACTIVITY, { it.writeString(component) }) { it.readString() ?: "" }
+    fun startActivity(kind: Int, component: String): String =
+        call(ShellProtocol.TX_START_ACTIVITY, { it.writeInt(kind); it.writeString(component) }) { it.readString() ?: "" }
 
-    /** displayId: 0 = telefon ekranı, ShellProtocol.DISPLAY_STAGE = araç sahnesi. */
+    /** Sanal ekranın numarası ve durumu (Display.STATE_ON = 2). Yoksa numara -1. */
+    fun displayState(kind: Int): Pair<Int, Int> =
+        call(ShellProtocol.TX_DISPLAY_STATE, { it.writeInt(kind) }) { it.readInt() to it.readInt() }
+
+    /** Yalnızca bu sanal ekranı uyandırır (telefon uykuda kalır). */
+    fun wakeDisplay(kind: Int) = call(ShellProtocol.TX_WAKE_DISPLAY, { it.writeInt(kind) }) {}
+
+    /** displayId: 0 = telefon ekranı, DISPLAY_STAGE = araç sahnesi, DISPLAY_MAP = harita penceresi. */
     fun touch(displayId: Int, action: Int, downTime: Long, xs: FloatArray, ys: FloatArray) =
         call(ShellProtocol.TX_TOUCH, {
             it.writeInt(displayId); it.writeInt(action); it.writeLong(downTime)
@@ -131,8 +140,6 @@ object ShellClient {
     /** displayId < 0 ve DISPLAY_STAGE dışındaysa tuş varsayılan ekrana gider. */
     fun key(displayId: Int, keyCode: Int) =
         call(ShellProtocol.TX_KEY, { it.writeInt(displayId); it.writeInt(keyCode) }) {}
-
-    fun stageDisplayId(): Int = call(ShellProtocol.TX_STAGE_DISPLAY_ID, {}) { it.readInt() }
 
     fun installApk(pfd: ParcelFileDescriptor, size: Long): String =
         call(ShellProtocol.TX_INSTALL_APK, {

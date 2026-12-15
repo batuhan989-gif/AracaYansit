@@ -6,6 +6,10 @@ import android.os.IBinder
 object ShellProtocol {
     const val DESCRIPTOR = "com.aracayansit.shell.IShellService"
 
+    /** Sanal ekran türleri. */
+    const val KIND_STAGE = 0
+    const val KIND_MAP = 1
+
     const val TX_FIRST = IBinder.FIRST_CALL_TRANSACTION
     const val TX_SCREEN_POWER = TX_FIRST
     const val TX_CREATE_DISPLAY = TX_FIRST + 1
@@ -16,11 +20,13 @@ object ShellProtocol {
     const val TX_TOUCH = TX_FIRST + 6
     const val TX_INSTALL_APK = TX_FIRST + 7
     const val TX_KEY = TX_FIRST + 8
-    const val TX_STAGE_DISPLAY_ID = TX_FIRST + 9
-    const val TX_LAST = TX_STAGE_DISPLAY_ID
+    const val TX_DISPLAY_STATE = TX_FIRST + 9
+    const val TX_WAKE_DISPLAY = TX_FIRST + 10
+    const val TX_LAST = TX_WAKE_DISPLAY
 
-    /** Dokunma/tuş için "sahne ekranı" anlamına gelen özel ekran numarası. */
+    /** Dokunma/tuş için özel ekran numaraları. */
     const val DISPLAY_STAGE = -100
+    const val DISPLAY_MAP = -101
 
     /** Shizuku, servisi kapatırken bu kodu gönderir (AIDL'deki "destroy = 16777114"). */
     const val TX_DESTROY = IBinder.FIRST_CALL_TRANSACTION + 16777114

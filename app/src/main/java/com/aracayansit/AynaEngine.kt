@@ -90,6 +90,7 @@ object AynaEngine {
 
     fun init(context: Context) {
         appContext = context.applicationContext
+        isPhoneInteractive = appContext.getSystemService(PowerManager::class.java).isInteractive
         ContextCompat.registerReceiver(
             appContext, screenReceiver,
             IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON) },
@@ -125,6 +126,7 @@ object AynaEngine {
         carWidth = width
         carHeight = height
         carDpi = if (dpi > 0) dpi else 160
+        if (!isCarConnected) AynaLog.log("Araç ekranı bağlandı (${width}x$height, $carDpi dpi)")
         isCarConnected = true
         ensureMirrorDisplay()
         if (isStageActive) resizeStage()
@@ -145,8 +147,10 @@ object AynaEngine {
 
     /** Android Auto oturumu kapandı (araçtan inildi): sahneyi kapat, telefonu normale döndür. */
     fun onCarSessionEnded() = onMain {
+        AynaLog.log("Android Auto oturumu bitti")
         // Önce telefonu uyut (cepteyken ekranı yanmasın), sonra sahneyi kapat.
         if (isPhoneScreenOff) sleepPhone()
+        closeMap()
         closeStage()
         mode = Mode.HOME
         notifyListeners()
@@ -183,15 +187,17 @@ object AynaEngine {
             val component = entry.component.flattenToShortString()
             shell.execute {
                 try {
-                    val out = ShellClient.startActivityOnAppDisplay(component)
-                    Log.i(TAG, "Sahnede açıldı: $out")
+                    val out = ShellClient.startActivity(ShellProtocol.KIND_STAGE, component)
+                    AynaLog.log("Sahnede açıldı: ${entry.label} → $out")
                     if (out.contains("Error", ignoreCase = true)) message("${entry.label} açılamadı: $out")
                 } catch (e: Exception) {
                     Log.w(TAG, "Sahnede açılamadı", e)
                     message("${entry.label} açılamadı: ${e.message}")
                 }
             }
-            if (fromCar && AppCatalog.autoScreenOff && !isPhoneScreenOff) setPhoneScreenOff(true)
+            if (fromCar && AppCatalog.autoScreenOff && !isPhoneDark) {
+                main.postDelayed({ if (!isPhoneDark) togglePhoneScreen() }, 1500)
+            }
         } else if (isProjecting) {
             PhoneControls.launchOnPhone(entry)
             mode = Mode.MIRROR
@@ -224,6 +230,15 @@ object AynaEngine {
             mode == Mode.MIRROR && canUseStage -> sendKey(0, KeyEvent.KEYCODE_BACK)
             else -> goHome()
         }
+    }
+
+    /** Araçta açık olan uygulamayı kapatır (hangi ekranda olunursa olsun). */
+    fun closeCurrentApp() = onMain {
+        AynaLog.log("Uygulama kapatıldı: $stageApp")
+        closeStage()
+        if (mode == Mode.STAGE) mode = Mode.HOME
+        requestDraw()
+        notifyListeners()
     }
 
     /** Sahnedeki uygulamayı kapatır ya da ekran paylaşımını durdurur. */
@@ -345,9 +360,9 @@ object AynaEngine {
         isStageActive = true
         shell.execute {
             try {
-                ShellClient.createAppDisplay(reader.surface, w, h, dpi)
+                ShellClient.createDisplay(ShellProtocol.KIND_STAGE, reader.surface, w, h, dpi)
             } catch (e: Exception) {
-                Log.w(TAG, "Sahne oluşturulamadı", e)
+                AynaLog.log("Sahne oluşturulamadı: ${e.message}")
                 message("Araç ekranı hazırlanamadı: ${e.message}")
                 main.post { closeStage(); mode = Mode.HOME; requestDraw(); notifyListeners() }
             }
@@ -366,8 +381,8 @@ object AynaEngine {
         stageH = h
         shell.execute {
             try {
-                ShellClient.setAppDisplaySurface(reader.surface)
-                ShellClient.resizeAppDisplay(w, h, dpi)
+                ShellClient.setDisplaySurface(ShellProtocol.KIND_STAGE, reader.surface)
+                ShellClient.resizeDisplay(ShellProtocol.KIND_STAGE, w, h, dpi)
             } catch (e: Exception) {
                 Log.w(TAG, "Sahne boyutlandırılamadı", e)
             }
@@ -382,11 +397,162 @@ object AynaEngine {
         val reader = stageReader
         stageReader = null
         shell.execute {
-            try { ShellClient.releaseAppDisplay() } catch (_: Exception) {}
+            try { ShellClient.releaseDisplay(ShellProtocol.KIND_STAGE) } catch (_: Exception) {}
             render.post { reader?.close(); stageBitmap = null }
         }
         if (isPhoneScreenOff && !isProjecting) setPhoneScreenOff(false)
     }
+
+    // ------------------------------------------------------------------
+    // Harita penceresi (Google Haritalar, ayrı bir sanal ekranda)
+    // ------------------------------------------------------------------
+    const val MAPS_PACKAGE = "com.google.android.apps.maps"
+
+    @Volatile var isMapOpen = false; private set
+    @Volatile var isMapVisible = false; private set
+    private var mapReader: ImageReader? = null
+    private var mapW = 0
+    private var mapH = 0
+    /** Harita penceresinin araç ekranındaki yeri (surfaceLock ile korunur). */
+    private val mapRect = RectF()
+    /** 0 sağ-alt, 1 sol-alt, 2 sol-üst, 3 sağ-üst */
+    private var mapCorner = 0
+    private var mapScale = 1f
+    /** Son dokunuş harita penceresine miydi? (Kaydırma o zaman haritayı kaydırır.) */
+    @Volatile private var lastTouchOnMap = false
+
+    /** Menüdeki "Harita" düğmesi: ilk basışta açar, sonra gösterir/gizler. */
+    fun toggleMap() = onMain {
+        if (!canUseStage) {
+            message("Harita penceresi için gelişmiş mod (Shizuku) gerekli.")
+            return@onMain
+        }
+        if (!isCarConnected) return@onMain
+        if (!isMapOpen) {
+            openMap()
+            return@onMain
+        }
+        isMapVisible = !isMapVisible
+        if (!isMapVisible) lastTouchOnMap = false
+        AynaLog.log(if (isMapVisible) "Harita gösterildi" else "Harita gizlendi")
+        requestDraw()
+        notifyListeners()
+    }
+
+    private fun openMap() {
+        val component = appContext.packageManager.getLaunchIntentForPackage(MAPS_PACKAGE)?.component
+        if (component == null) {
+            message("Google Haritalar telefonda yüklü değil.")
+            return
+        }
+        mapScale = 1f
+        mapCorner = 0
+        layoutMapRect()
+        val r = mapRectCopy()
+        val w = even(r.width().toInt())
+        val h = even(r.height().toInt())
+        val reader = newMapReader(w, h)
+        mapReader = reader
+        mapW = w
+        mapH = h
+        isMapOpen = true
+        isMapVisible = true
+        requestDraw()
+        notifyListeners()
+        val dpi = carDpi
+        shell.execute {
+            try {
+                ShellClient.createDisplay(ShellProtocol.KIND_MAP, reader.surface, w, h, dpi)
+                val out = ShellClient.startActivity(ShellProtocol.KIND_MAP, component.flattenToShortString())
+                AynaLog.log("Harita açıldı: $out")
+            } catch (e: Exception) {
+                AynaLog.log("Harita açılamadı: ${e.message}")
+                message("Harita açılamadı: ${e.message}")
+                main.post { closeMap() }
+            }
+        }
+    }
+
+    fun closeMap() = onMain {
+        if (!isMapOpen) return@onMain
+        isMapOpen = false
+        isMapVisible = false
+        lastTouchOnMap = false
+        main.removeCallbacks(mapResize)
+        val reader = mapReader
+        mapReader = null
+        shell.execute {
+            try { ShellClient.releaseDisplay(ShellProtocol.KIND_MAP) } catch (_: Exception) {}
+            render.post { reader?.close(); mapBitmap = null }
+        }
+        requestDraw()
+        notifyListeners()
+    }
+
+    fun mapBigger() = onMain { scaleMap(1.2f) }
+    fun mapSmaller() = onMain { scaleMap(1f / 1.2f) }
+
+    /** Harita penceresini sırayla köşelere taşır. */
+    fun mapMove() = onMain {
+        if (!isMapVisible) return@onMain
+        mapCorner = (mapCorner + 1) % 4
+        layoutMapRect()
+        requestDraw()
+    }
+
+    private fun scaleMap(factor: Float) {
+        if (!isMapVisible) return
+        mapScale = (mapScale * factor).coerceIn(0.6f, 2.3f)
+        layoutMapRect()
+        requestDraw()
+        main.removeCallbacks(mapResize)
+        main.postDelayed(mapResize, 450)
+    }
+
+    private fun layoutMapRect() {
+        var area = synchronized(surfaceLock) { Rect(visibleArea) }
+        if (area.isEmpty) area = Rect(0, 0, carWidth, carHeight)
+        val w = (area.width() * 0.36f * mapScale).coerceAtMost(area.width() * 0.96f)
+        val h = (area.height() * 0.56f * mapScale).coerceAtMost(area.height() * 0.86f)
+        val m = minOf(area.width(), area.height()) * 0.03f
+        val topMargin = area.height() * 0.12f // sağ üstteki "Menü" düğmesine yer bırak
+        val left = if (mapCorner == 0 || mapCorner == 3) area.right - m - w else area.left + m
+        val top = if (mapCorner == 0 || mapCorner == 1) area.bottom - m - h else area.top + topMargin
+        synchronized(surfaceLock) { mapRect.set(left, top, left + w, top + h) }
+    }
+
+    private fun mapRectCopy(): RectF = synchronized(surfaceLock) { RectF(mapRect) }
+
+    private fun newMapReader(w: Int, h: Int): ImageReader =
+        ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2).apply {
+            setOnImageAvailableListener({ onMapFrame(it) }, render)
+        }
+
+    /** Pencere boyutu değişince haritanın ekranını da yeni boyuta getir (harita yeniden yerleşsin). */
+    private val mapResize = Runnable {
+        if (!isMapOpen) return@Runnable
+        val r = mapRectCopy()
+        val w = even(r.width().toInt())
+        val h = even(r.height().toInt())
+        if (kotlin.math.abs(w - mapW) < 8 && kotlin.math.abs(h - mapH) < 8) return@Runnable
+        val old = mapReader
+        val reader = newMapReader(w, h)
+        mapReader = reader
+        mapW = w
+        mapH = h
+        val dpi = carDpi
+        shell.execute {
+            try {
+                ShellClient.setDisplaySurface(ShellProtocol.KIND_MAP, reader.surface)
+                ShellClient.resizeDisplay(ShellProtocol.KIND_MAP, w, h, dpi)
+            } catch (e: Exception) {
+                AynaLog.log("Harita boyutlandırılamadı: ${e.message}")
+            }
+            render.post { old?.close() }
+        }
+    }
+
+    private fun even(v: Int) = maxOf(2, v and 1.inv())
 
     /** Shizuku servisi öldüğünde: sahne zaten yok, yalnızca kendi durumumuzu temizle. */
     private fun forgetStage() {
@@ -396,6 +562,13 @@ object AynaEngine {
         stageReader = null
         render.post { reader?.close(); stageBitmap = null }
         if (mode == Mode.STAGE) mode = Mode.HOME
+        if (isMapOpen) {
+            isMapOpen = false
+            isMapVisible = false
+            val mr = mapReader
+            mapReader = null
+            render.post { mr?.close(); mapBitmap = null }
+        }
         markPhoneScreenOn()
         message("Gelişmiş mod bağlantısı koptu. Shizuku'yu yeniden başlatın.")
     }
@@ -503,13 +676,50 @@ object AynaEngine {
         }
     }
 
+    // ------------------------------------------------------------------
+    // Telefonun kendi ekranı: kullanıcı telefonu her zamanki gibi kullanır
+    // ------------------------------------------------------------------
+
+    /** Telefonun ekranı sistem açısından açık mı (güç tuşuyla kapatılmadı mı)? */
+    @Volatile var isPhoneInteractive = true; private set
+
+    /** Araç tarafı için: telefonun ekranı şu an karanlık mı (kilitli ya da Ayna karartmış)? */
+    val isPhoneDark: Boolean get() = !isPhoneInteractive || isPhoneScreenOff
+
     /**
-     * Güç tuşu davranışı (gelişmiş modda):
-     *  - Telefon ekranı açıkken basılırsa ve araçta uygulama açıksa: telefon kilitlenir ve karanlık kalır,
-     *    araçta oynatma sürer (sistemi hemen uyandırıp paneli karartırız).
-     *  - Panel Ayna tarafından karartılmışken basılırsa: telefon ekranı normal şekilde açılır.
-     * Ekran başka bir yolla açılırsa (SCREEN_ON) Ayna'nın durumu da buna göre düzeltilir.
+     * Sahne, telefon uyurken açık kalabiliyor mu? İlk kilitlemede öğrenilir.
+     * null: henüz bilinmiyor, true: kalıyor (ideal), false: kalmıyor (yedek yöntem).
      */
+    @Volatile private var stageSurvivesSleep: Boolean? = null
+
+    private val STATE_ON = 2 // android.view.Display.STATE_ON
+
+    /**
+     * Araçtaki "Ekranı kapat / Ekranı aç" düğmesi.
+     * Sahnede: telefon gerçekten kilitlenir (güç tuşu gibi), araç ekranı açık kalır.
+     * Ekran paylaşımında: telefonun görüntüsü gerektiği için yalnızca panel karartılır.
+     */
+    fun togglePhoneScreen() = onMain {
+        if (!canUseStage) {
+            message("Telefon ekranını kapatmak için gelişmiş mod (Shizuku) gerekli. Bunun yerine \"Karart\"ı kullanabilirsiniz.")
+            return@onMain
+        }
+        if (isPhoneDark) {
+            AynaLog.log("Ekranı aç düğmesi")
+            if (isPhoneScreenOff) setPhoneScreenOff(false)
+            else shell.execute { try { ShellClient.key(-1, KeyEvent.KEYCODE_WAKEUP) } catch (_: Exception) {} }
+            return@onMain
+        }
+        val stageInUse = isStageActive && mode != Mode.MIRROR
+        if (stageInUse && stageSurvivesSleep != false) {
+            AynaLog.log("Ekranı kapat düğmesi: telefon kilitleniyor")
+            shell.execute { try { ShellClient.key(-1, KeyEvent.KEYCODE_SLEEP) } catch (_: Exception) {} }
+        } else {
+            AynaLog.log("Ekranı kapat düğmesi: panel karartılıyor")
+            setPhoneScreenOff(true)
+        }
+    }
+
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
@@ -520,41 +730,107 @@ object AynaEngine {
     }
 
     private fun onSystemScreenOff() {
+        isPhoneInteractive = false
+        AynaLog.log("Telefon ekranı kapandı (sahne: ${if (isStageActive) "açık" else "kapalı"})")
         if (isPhoneScreenOff && !pendingPanelOff) {
-            // Panel karanlıkken güç tuşu: kullanıcı telefonu kullanmak istiyor.
+            // Panel karartılmışken güç tuşu: kullanıcı telefonu kullanmak istiyor.
             markPhoneScreenOn()
             if (canUseStage) {
                 selfWakeAt = SystemClock.uptimeMillis()
                 shell.execute { try { ShellClient.key(-1, KeyEvent.KEYCODE_WAKEUP) } catch (_: Exception) {} }
             }
+            notifyListeners()
             return
         }
+        notifyListeners()
         val stageRunning = isStageActive && isCarConnected
-        if (canUseStage && AppCatalog.keepRunningWhenLocked && stageRunning) {
-            // Telefon kilitlendi: sistemi uyandır; ekran açılınca paneli karart. Sahne sürer.
-            acquireWakeLock()
-            isPhoneScreenOff = true
-            pendingPanelOff = true
-            selfWakeAt = SystemClock.uptimeMillis()
-            notifyListeners()
-            shell.execute { try { ShellClient.key(-1, KeyEvent.KEYCODE_WAKEUP) } catch (_: Exception) {} }
-            // Yedek: SCREEN_ON gelmezse de karart.
-            main.removeCallbacks(applyPendingPanelOff)
-            main.postDelayed(applyPendingPanelOff, 1500)
-        } else {
-            markPhoneScreenOn()
+        if (!canUseStage || !AppCatalog.keepRunningWhenLocked || !stageRunning) return
+        if (stageSurvivesSleep == false) {
+            fallbackKeepAwake()
+            return
+        }
+        // Telefon normal şekilde kilitlensin; araç ekranının açık kaldığını doğrula.
+        shell.execute {
+            try {
+                Thread.sleep(600)
+                var state = ShellClient.displayState(ShellProtocol.KIND_STAGE).second
+                if (state == STATE_ON) {
+                    stageSurvivesSleep = true
+                    AynaLog.log("Araç ekranı açık kaldı ✓")
+                    return@execute
+                }
+                AynaLog.log("Araç ekranı uyudu (durum $state); yalnızca onu uyandırıyorum")
+                ShellClient.wakeDisplay(ShellProtocol.KIND_STAGE)
+                Thread.sleep(500)
+                state = ShellClient.displayState(ShellProtocol.KIND_STAGE).second
+                if (state == STATE_ON) {
+                    stageSurvivesSleep = true
+                    AynaLog.log("Araç ekranı uyandırıldı ✓")
+                } else {
+                    stageSurvivesSleep = false
+                    AynaLog.log("Araç ekranı uyanmadı (durum $state); yedek yöntem")
+                    main.post { if (!isPhoneInteractive) fallbackKeepAwake() }
+                }
+            } catch (e: Exception) {
+                AynaLog.log("Kilit denetimi hatası: ${e.message}")
+            }
+        }
+        startStageWatchdog()
+    }
+
+    /**
+     * Yedek yöntem (cihaz sahneyi telefonla birlikte uyutuyorsa): sistemi uyandırıp
+     * telefonun panelini karanlık tutarız. Telefon kilit ekranında kalır.
+     */
+    private fun fallbackKeepAwake() {
+        AynaLog.log("Yedek: telefon uyandırılıp panel karartılıyor")
+        acquireWakeLock()
+        isPhoneScreenOff = true
+        pendingPanelOff = true
+        selfWakeAt = SystemClock.uptimeMillis()
+        notifyListeners()
+        shell.execute { try { ShellClient.key(-1, KeyEvent.KEYCODE_WAKEUP) } catch (_: Exception) {} }
+        main.removeCallbacks(applyPendingPanelOff)
+        main.postDelayed(applyPendingPanelOff, 1500)
+    }
+
+    /** Telefon uykudayken araç ekranını ara ara denetle; uyumuşsa yeniden uyandır. */
+    private val stageWatchdog = object : Runnable {
+        override fun run() {
+            if (isPhoneInteractive || !isStageActive || !canUseStage) return
+            shell.execute {
+                try {
+                    if (ShellClient.displayState(ShellProtocol.KIND_STAGE).second != STATE_ON) {
+                        AynaLog.log("Denetim: araç ekranı uyumuş, uyandırılıyor")
+                        ShellClient.wakeDisplay(ShellProtocol.KIND_STAGE)
+                    }
+                    if (isMapOpen && ShellClient.displayState(ShellProtocol.KIND_MAP).second != STATE_ON) {
+                        ShellClient.wakeDisplay(ShellProtocol.KIND_MAP)
+                    }
+                } catch (_: Exception) {}
+            }
+            main.postDelayed(this, 10_000)
         }
     }
 
+    private fun startStageWatchdog() {
+        main.removeCallbacks(stageWatchdog)
+        main.postDelayed(stageWatchdog, 10_000)
+    }
+
     private fun onSystemScreenOn() {
+        isPhoneInteractive = true
+        main.removeCallbacks(stageWatchdog)
+        AynaLog.log("Telefon ekranı açıldı")
         if (pendingPanelOff) {
-            // Kendi uyandırmamız: ekran tamamen açıldıktan hemen sonra karart.
+            // Kendi uyandırmamız (yedek yöntem): ekran tamamen açıldıktan hemen sonra karart.
             main.removeCallbacks(applyPendingPanelOff)
             main.postDelayed(applyPendingPanelOff, 300)
-            return
+        } else if (isPhoneScreenOff && SystemClock.uptimeMillis() - selfWakeAt > 2500) {
+            // Ekran bizim dışımızda bir yolla açıldı: artık karanlık değil.
+            markPhoneScreenOn()
         }
-        // Ekran bizim dışımızda bir yolla açıldı: artık karanlık değil.
-        if (isPhoneScreenOff && SystemClock.uptimeMillis() - selfWakeAt > 2500) markPhoneScreenOn()
+        notifyListeners()
     }
 
     // ------------------------------------------------------------------
@@ -562,6 +838,20 @@ object AynaEngine {
     // ------------------------------------------------------------------
 
     fun onCarClick(x: Float, y: Float) = onMain {
+        // Önce harita penceresi (en üstte).
+        if (isMapVisible && canUseStage) {
+            val r = mapRectCopy()
+            if (r.contains(x, y) && r.width() > 0f) {
+                lastTouchOnMap = true
+                tap(ShellProtocol.DISPLAY_MAP, (x - r.left) * mapW / r.width(), (y - r.top) * mapH / r.height())
+                requestDraw()
+                return@onMain
+            }
+        }
+        if (lastTouchOnMap) {
+            lastTouchOnMap = false
+            requestDraw()
+        }
         when (mode) {
             Mode.HOME -> onHomeClick(x, y)
             Mode.STAGE -> {
@@ -579,6 +869,14 @@ object AynaEngine {
 
     fun onCarScroll(distanceX: Float, distanceY: Float) = onMain {
         if (!canUseStage) return@onMain
+        if (lastTouchOnMap && isMapVisible) {
+            val r = mapRectCopy()
+            if (r.width() > 0f) {
+                drag(ShellProtocol.DISPLAY_MAP, mapW.toFloat(), mapH.toFloat(),
+                    -distanceX * mapW / r.width(), -distanceY * mapH / r.height(), 1f)
+            }
+            return@onMain
+        }
         when (mode) {
             Mode.STAGE -> drag(ShellProtocol.DISPLAY_STAGE, stageW.toFloat(), stageH.toFloat(), -distanceX, -distanceY, 1f)
             Mode.MIRROR -> {
@@ -588,6 +886,11 @@ object AynaEngine {
             }
             Mode.HOME -> {}
         }
+    }
+
+    /** İki parmak hareketi (kaydırma modunda): harita açıksa pencereyi büyütür/küçültür. */
+    fun onCarScale(scaleFactor: Float) = onMain {
+        if (isMapVisible && scaleFactor > 0f) scaleMap(scaleFactor)
     }
 
     private fun onHomeClick(x: Float, y: Float) {
@@ -735,6 +1038,50 @@ object AynaEngine {
         if (mode == Mode.STAGE) drawFrame()
     }
 
+    private var mapBitmap: Bitmap? = null
+    private var mapFrameW = 0
+    private var mapFrameH = 0
+    private val mapShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(110, 0, 0, 0) }
+    private val mapBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val mapPlaceholderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(28, 32, 48) }
+
+    private fun onMapFrame(reader: ImageReader) {
+        val image = try { reader.acquireLatestImage() } catch (_: Exception) { null } ?: return
+        try {
+            mapBitmap = copyToBitmap(image, mapBitmap)
+            mapFrameW = image.width
+            mapFrameH = image.height
+        } catch (e: Exception) {
+            Log.w(TAG, "Harita karesi kopyalanamadı", e)
+        } finally {
+            image.close()
+        }
+        if (isMapVisible) drawFrame()
+    }
+
+    /** Harita penceresini her şeyin üstüne çizer: yuvarlak köşe, gölge, ince çerçeve. */
+    private fun drawMapWindow(canvas: Canvas) {
+        if (!isMapOpen || !isMapVisible) return
+        val r = RectF(mapRect)
+        if (r.width() <= 0f) return
+        val radius = minOf(r.width(), r.height()) * 0.06f
+        val sh = radius * 0.35f
+        canvas.drawRoundRect(RectF(r.left + sh * 0.3f, r.top + sh, r.right + sh * 0.3f, r.bottom + sh * 1.4f), radius, radius, mapShadowPaint)
+        val clip = android.graphics.Path().apply { addRoundRect(r, radius, radius, android.graphics.Path.Direction.CW) }
+        canvas.save()
+        canvas.clipPath(clip)
+        val bmp = mapBitmap
+        if (bmp != null && mapFrameW > 0) {
+            canvas.drawBitmap(bmp, Rect(0, 0, mapFrameW, mapFrameH), r, bitmapPaint)
+        } else {
+            canvas.drawRect(r, mapPlaceholderPaint)
+        }
+        canvas.restore()
+        mapBorderPaint.strokeWidth = if (lastTouchOnMap) maxOf(3f, r.width() * 0.008f) else maxOf(1.5f, r.width() * 0.004f)
+        mapBorderPaint.color = if (lastTouchOnMap) Color.rgb(103, 232, 249) else Color.argb(80, 255, 255, 255)
+        canvas.drawRoundRect(r, radius, radius, mapBorderPaint)
+    }
+
     private fun copyToBitmap(image: Image, existing: Bitmap?): Bitmap {
         val plane = image.planes[0]
         val bmpWidth = plane.rowStride / plane.pixelStride
@@ -820,6 +1167,7 @@ object AynaEngine {
                     }
                 }
             }
+            drawMapWindow(canvas)
         }
     }
 

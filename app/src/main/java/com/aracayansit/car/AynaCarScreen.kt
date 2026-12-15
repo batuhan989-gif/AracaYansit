@@ -9,12 +9,15 @@ import androidx.car.app.SurfaceCallback
 import androidx.car.app.SurfaceContainer
 import androidx.car.app.model.Action
 import androidx.car.app.model.ActionStrip
+import androidx.car.app.model.CarIcon
 import androidx.car.app.model.Template
 import androidx.car.app.navigation.model.NavigationTemplate
+import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import com.aracayansit.AynaEngine
 import com.aracayansit.PhoneControls
+import com.aracayansit.R
 
 /**
  * Araç ekranı. "Navigasyon" şablonu kullanılır çünkü Android Auto yalnızca navigasyon
@@ -52,7 +55,8 @@ class AynaCarScreen(carContext: CarContext) : Screen(carContext) {
 
     private fun stateKey(): String = listOf(
         menuOpen, panMode, AynaEngine.mode, AynaEngine.isProjecting, AynaEngine.canUseStage,
-        AynaEngine.isPhoneScreenOff, PhoneControls.isDimmed, PhoneControls.hasOverlayPermission
+        AynaEngine.isPhoneDark, AynaEngine.isMapOpen, AynaEngine.isMapVisible, AynaEngine.isStageActive,
+        PhoneControls.isDimmed, PhoneControls.hasOverlayPermission
     ).joinToString("|")
 
     private val stateListener: () -> Unit = {
@@ -93,6 +97,10 @@ class AynaCarScreen(carContext: CarContext) : Screen(carContext) {
         override fun onScroll(distanceX: Float, distanceY: Float) {
             AynaEngine.onCarScroll(distanceX, distanceY)
         }
+
+        override fun onScale(focusX: Float, focusY: Float, scaleFactor: Float) {
+            AynaEngine.onCarScale(scaleFactor)
+        }
     }
 
     init {
@@ -119,11 +127,24 @@ class AynaCarScreen(carContext: CarContext) : Screen(carContext) {
     private fun action(title: String, onClick: () -> Unit): Action =
         Action.Builder().setTitle(title).setOnClickListener { onClick() }.build()
 
+    /** Sağ alttaki simgeli düğmeler (menünün kapanma süresini de uzatır). */
+    private fun iconAction(icon: Int, onClick: () -> Unit): Action =
+        Action.Builder()
+            .setIcon(CarIcon.Builder(IconCompat.createWithResource(carContext, icon)).build())
+            .setOnClickListener {
+                onClick()
+                if (menuOpen) {
+                    handler.removeCallbacks(autoClose)
+                    handler.postDelayed(autoClose, 8000)
+                }
+            }
+            .build()
+
     /** Telefon ekranı düğmesi: Shizuku varsa paneli söndürür, yoksa karartır. */
     private fun powerAction(): Action? = when {
         AynaEngine.canUseStage ->
-            menuAction(if (AynaEngine.isPhoneScreenOff) "Ekranı aç" else "Ekranı kapat") {
-                AynaEngine.setPhoneScreenOff(!AynaEngine.isPhoneScreenOff)
+            menuAction(if (AynaEngine.isPhoneDark) "Ekranı aç" else "Ekranı kapat") {
+                AynaEngine.togglePhoneScreen()
             }
         AynaEngine.isProjecting && PhoneControls.hasOverlayPermission ->
             menuAction(if (PhoneControls.isDimmed) "Aydınlat" else "Karart") {
@@ -138,6 +159,11 @@ class AynaCarScreen(carContext: CarContext) : Screen(carContext) {
         val power = powerAction()
 
         val inApp = AynaEngine.mode != AynaEngine.Mode.HOME
+        val mapLabel = when {
+            !AynaEngine.isMapOpen -> "Harita"
+            AynaEngine.isMapVisible -> "Haritayı gizle"
+            else -> "Harita"
+        }
         if (inApp && !menuOpen) {
             // Uygulama açıkken: yalnızca küçük bir "Menü" düğmesi, ekranın geri kalanı serbest.
             strip.addAction(action("Menü") { openMenu() })
@@ -145,27 +171,33 @@ class AynaCarScreen(carContext: CarContext) : Screen(carContext) {
             AynaEngine.Mode.HOME -> {
                 strip.addAction(action("Uygulamalar") { screenManager.push(AppGridScreen(carContext)) })
                 strip.addAction(action("Telefon") { AynaEngine.showPhoneScreen() })
+                if (AynaEngine.canUseStage) strip.addAction(action(mapLabel) { AynaEngine.toggleMap() })
                 power?.let { strip.addAction(it) }
             }
-            AynaEngine.Mode.STAGE -> {
+            AynaEngine.Mode.STAGE, AynaEngine.Mode.MIRROR -> {
                 strip.addAction(menuAction("Ana ekran") { AynaEngine.goHome() })
-                strip.addAction(menuAction("Geri") { AynaEngine.back() })
+                if (AynaEngine.canUseStage) {
+                    strip.addAction(menuAction("Geri") { AynaEngine.back() })
+                    strip.addAction(menuAction(mapLabel) { AynaEngine.toggleMap() })
+                } else {
+                    strip.addAction(menuAction("Durdur") { AynaEngine.closeCurrent() })
+                }
                 power?.let { strip.addAction(it) }
-                strip.addAction(menuAction("Kapat") { AynaEngine.closeCurrent() })
-            }
-            AynaEngine.Mode.MIRROR -> {
-                strip.addAction(menuAction("Ana ekran") { AynaEngine.goHome() })
-                if (AynaEngine.canUseStage) strip.addAction(menuAction("Geri") { AynaEngine.back() })
-                power?.let { strip.addAction(it) }
-                strip.addAction(menuAction("Durdur") { AynaEngine.closeCurrent() })
             }
         }
 
         val builder = NavigationTemplate.Builder().setActionStrip(strip.build())
-        val touchable = AynaEngine.canUseStage && inApp
-        if (touchable && (menuOpen || panMode)) {
-            // "Kaydır" (✥) düğmesi yalnızca menü açıkken: Android Auto sürükleme hareketlerini bu modda gönderir.
-            builder.setMapActionStrip(ActionStrip.Builder().addAction(Action.PAN).build())
+        val showControls = AynaEngine.canUseStage && (menuOpen || panMode || !inApp)
+        val mapShown = AynaEngine.isMapOpen && AynaEngine.isMapVisible
+        if (showControls && (inApp || mapShown)) {
+            // Sağ alt: kaydırma (✥) ve harita açıksa büyüt / küçült / taşı.
+            val mapStrip = ActionStrip.Builder().addAction(Action.PAN)
+            if (mapShown) {
+                mapStrip.addAction(iconAction(R.drawable.ic_act_plus) { AynaEngine.mapBigger() })
+                mapStrip.addAction(iconAction(R.drawable.ic_act_minus) { AynaEngine.mapSmaller() })
+                mapStrip.addAction(iconAction(R.drawable.ic_act_move) { AynaEngine.mapMove() })
+            }
+            builder.setMapActionStrip(mapStrip.build())
             builder.setPanModeListener { inPanMode ->
                 panMode = inPanMode
                 if (!inPanMode) {

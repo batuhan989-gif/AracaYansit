@@ -98,7 +98,7 @@ class MainActivity : ComponentActivity(), AynaActions {
             shizukuConnected = ShellClient.isConnected,
             overlayPermission = PhoneControls.hasOverlayPermission,
             dimmed = PhoneControls.isDimmed,
-            phoneScreenOff = AynaEngine.isPhoneScreenOff,
+            phoneScreenOff = AynaEngine.isPhoneDark,
             favorites = AppCatalog.favorites(),
             autoScreenOff = AppCatalog.autoScreenOff,
             keepRunningLocked = AppCatalog.keepRunningWhenLocked,
@@ -187,7 +187,16 @@ class MainActivity : ComponentActivity(), AynaActions {
     override fun setKeepRunningLocked(v: Boolean) { AppCatalog.keepRunningWhenLocked = v }
     override fun setForceLandscape(v: Boolean) { AppCatalog.forceLandscape = v }
 
-    override fun togglePhoneScreen() = AynaEngine.setPhoneScreenOff(!AynaEngine.isPhoneScreenOff)
+    override fun togglePhoneScreen() = AynaEngine.togglePhoneScreen()
+
+    override fun logLines(): List<String> = AynaLog.snapshot()
+
+    override fun copyLog() {
+        val text = "Ayna sürüm ${BuildConfig.VERSION_CODE}\n" + AynaLog.snapshot().joinToString("\n")
+        val clipboard = getSystemService(android.content.ClipboardManager::class.java)
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Ayna günlüğü", text))
+        toast("Günlük kopyalandı.")
+    }
     override fun toggleDim() = PhoneControls.setDimmed(!PhoneControls.isDimmed)
 
     // ------------------------------------------------------------------

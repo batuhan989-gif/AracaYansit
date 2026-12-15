@@ -9,6 +9,7 @@ import android.os.Binder
 import android.os.Build
 import android.os.IBinder
 import android.os.Parcel
+import android.os.PowerManager
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.InputDevice
@@ -23,8 +24,8 @@ import kotlin.system.exitProcess
  * Shizuku tarafından "shell" (adb) yetkisiyle ayrı bir süreçte çalıştırılan servis.
  * Uygulamanın kendi başına yapamadığı işleri yapar:
  *  - Telefonun ekran panelini söndürür / yakar (sistem uyanık kalır).
- *  - Harita için araca özel ikinci bir sanal ekran oluşturur ve uygulamayı orada açar.
- *  - Bu sanal ekrana dokunma olayları gönderir.
+ *  - Araca özel sanal ekranlar (uygulamalar ve harita penceresi) oluşturur, uygulamaları orada açar.
+ *  - Bu ekranları telefon uyurken de açık tutar ve onlara dokunma/tuş olayları gönderir.
  *  - APK'yı "Google Play'den kurulmuş" olarak kurar (Android Auto bunu şart koşuyor).
  *
  * AIDL yerine elle yazılmış Binder kullanılır; işlem kodları ShellProtocol'de.
@@ -44,11 +45,15 @@ class ShellService() : Binder() {
         }
     }
 
-    private var appDisplay: VirtualDisplay? = null
+    /** Açık sanal ekranlar: ShellProtocol.KIND_STAGE (uygulamalar) ve KIND_MAP (harita penceresi). */
+    private val displays = HashMap<Int, VirtualDisplay>()
+
+    /** Her sanal ekrana özel uyanık tutma kilidi: telefon uyusa da araç ekranı açık kalsın. */
+    private val wakeLocks = HashMap<Int, PowerManager.WakeLock>()
 
     override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
         if (code == ShellProtocol.TX_DESTROY || code == ShellProtocol.TX_DESTROY_ALT) {
-            releaseAppDisplay()
+            displays.keys.toList().forEach { releaseDisplay(it) }
             exitProcess(0)
         }
         if (code < ShellProtocol.TX_FIRST || code > ShellProtocol.TX_LAST) {
@@ -63,29 +68,33 @@ class ShellService() : Binder() {
                     reply?.writeNoException()
                 }
                 ShellProtocol.TX_CREATE_DISPLAY -> {
+                    val kind = data.readInt()
                     val surface = Surface.CREATOR.createFromParcel(data)
                     val w = data.readInt(); val h = data.readInt(); val dpi = data.readInt()
-                    val id = createAppDisplay(surface, w, h, dpi)
+                    val id = createDisplay(kind, surface, w, h, dpi)
                     reply?.writeNoException()
                     reply?.writeInt(id)
                 }
                 ShellProtocol.TX_SET_SURFACE -> {
+                    val kind = data.readInt()
                     val surface = Surface.CREATOR.createFromParcel(data)
-                    appDisplay?.surface = surface
+                    displays[kind]?.surface = surface
                     reply?.writeNoException()
                 }
                 ShellProtocol.TX_RESIZE_DISPLAY -> {
+                    val kind = data.readInt()
                     val w = data.readInt(); val h = data.readInt(); val dpi = data.readInt()
-                    appDisplay?.resize(w, h, dpi)
+                    displays[kind]?.resize(w, h, dpi)
                     reply?.writeNoException()
                 }
                 ShellProtocol.TX_RELEASE_DISPLAY -> {
-                    releaseAppDisplay()
+                    releaseDisplay(data.readInt())
                     reply?.writeNoException()
                 }
                 ShellProtocol.TX_START_ACTIVITY -> {
+                    val kind = data.readInt()
                     val component = data.readString() ?: ""
-                    val out = startOnAppDisplay(component)
+                    val out = startOnDisplay(kind, component)
                     reply?.writeNoException()
                     reply?.writeString(out)
                 }
@@ -107,9 +116,15 @@ class ShellService() : Binder() {
                     exec(*args.toTypedArray())
                     reply?.writeNoException()
                 }
-                ShellProtocol.TX_STAGE_DISPLAY_ID -> {
+                ShellProtocol.TX_DISPLAY_STATE -> {
+                    val display = displays[data.readInt()]?.display
                     reply?.writeNoException()
-                    reply?.writeInt(appDisplay?.display?.displayId ?: -1)
+                    reply?.writeInt(display?.displayId ?: -1)
+                    reply?.writeInt(display?.state ?: 0)
+                }
+                ShellProtocol.TX_WAKE_DISPLAY -> {
+                    wakeDisplay(data.readInt())
+                    reply?.writeNoException()
                 }
                 ShellProtocol.TX_INSTALL_APK -> {
                     val pfd = data.readFileDescriptor()
@@ -182,33 +197,41 @@ class ShellService() : Binder() {
     }
 
     // ------------------------------------------------------------------
-    // Harita için ikinci sanal ekran
+    // Araca özel sanal ekranlar (sahne ve harita)
     // ------------------------------------------------------------------
 
-    private fun createAppDisplay(surface: Surface, w: Int, h: Int, dpi: Int): Int {
-        releaseAppDisplay()
+    private fun createDisplay(kind: Int, surface: Surface, w: Int, h: Int, dpi: Int): Int {
+        releaseDisplay(kind)
         val dm = displayManager()
+        val name = if (kind == ShellProtocol.KIND_MAP) "Ayna-Harita" else "Ayna-Sahne"
         var flags = FLAG_PUBLIC or FLAG_PRESENTATION or FLAG_OWN_CONTENT_ONLY or
             FLAG_SUPPORTS_TOUCH or FLAG_DESTROY_CONTENT_ON_REMOVAL
         if (Build.VERSION.SDK_INT >= 33) {
+            // Kendi güç grubu: telefonun ekranı uyusa da bu ekran ayrı yönetilir.
             flags = flags or FLAG_TRUSTED or FLAG_OWN_DISPLAY_GROUP or
                 FLAG_ALWAYS_UNLOCKED or FLAG_TOUCH_FEEDBACK_DISABLED
         }
         if (Build.VERSION.SDK_INT >= 34) {
-            flags = flags or FLAG_OWN_FOCUS or FLAG_DEVICE_DISPLAY_GROUP
+            flags = flags or FLAG_OWN_FOCUS
         }
         val vd = try {
-            dm.createVirtualDisplay("Ayna-Sahne", w, h, dpi, surface, flags)
+            dm.createVirtualDisplay(name, w, h, dpi, surface, flags)
         } catch (e: Exception) {
             // Bazı cihazlar gelişmiş bayrakları kabul etmez; temel bayraklarla dene.
             dm.createVirtualDisplay(
-                "Ayna-Sahne", w, h, dpi, surface,
+                name, w, h, dpi, surface,
                 FLAG_PUBLIC or FLAG_OWN_CONTENT_ONLY or FLAG_SUPPORTS_TOUCH or FLAG_DESTROY_CONTENT_ON_REMOVAL
             )
         } ?: throw IllegalStateException("Sanal ekran oluşturulamadı")
-        appDisplay = vd
+        displays[kind] = vd
         val id = vd.display.displayId
         lockOrientation(id)
+        if (kind == ShellProtocol.KIND_STAGE) {
+            // Klavye telefon yerine araç ekranında açılsın (ör. YouTube araması).
+            try { exec("cmd", "window", "set-display-ime-policy", id.toString(), "local") } catch (_: Exception) {}
+            try { exec("cmd", "window", "set-display-ime-policy", "-d", id.toString(), "local") } catch (_: Exception) {}
+        }
+        acquireDisplayWakeLock(kind, id)
         return id
     }
 
@@ -223,17 +246,48 @@ class ShellService() : Binder() {
         try { exec("cmd", "window", "fixed-to-user-rotation", "-d", d, "enabled") } catch (_: Exception) {}
     }
 
-    private fun releaseAppDisplay() {
-        try { appDisplay?.release() } catch (_: Exception) {}
-        appDisplay = null
+    private fun releaseDisplay(kind: Int) {
+        try { wakeLocks.remove(kind)?.let { if (it.isHeld) it.release() } } catch (_: Exception) {}
+        try { displays.remove(kind)?.release() } catch (_: Exception) {}
     }
 
-    private fun startOnAppDisplay(component: String): String {
-        val id = appDisplay?.display?.displayId ?: throw IllegalStateException("Sanal ekran yok")
+    private fun startOnDisplay(kind: Int, component: String): String {
+        val id = displays[kind]?.display?.displayId ?: throw IllegalStateException("Sanal ekran yok")
         return exec(
             "am", "start", "--display", id.toString(), "--windowingMode", "1",
             "-f", "0x10000000", "-n", component
         )
+    }
+
+    // ------------------------------------------------------------------
+    // Ekrana özel uyanık tutma (Android'in sanal cihazlar için kullandığı yöntem)
+    // ------------------------------------------------------------------
+
+    private val powerManager: PowerManager by lazy {
+        systemContext().getSystemService(PowerManager::class.java)
+    }
+
+    private fun acquireDisplayWakeLock(kind: Int, displayId: Int) {
+        try {
+            wakeLocks.remove(kind)?.let { if (it.isHeld) it.release() }
+            val method = PowerManager::class.java.getMethod(
+                "newWakeLock", Int::class.javaPrimitiveType, String::class.java, Int::class.javaPrimitiveType
+            )
+            @Suppress("DEPRECATION")
+            val flags = PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP
+            val lock = method.invoke(powerManager, flags, "Ayna:ekran$kind", displayId) as PowerManager.WakeLock
+            lock.setReferenceCounted(false)
+            lock.acquire()
+            wakeLocks[kind] = lock
+        } catch (_: Throwable) {
+            // Eski Android: ekrana özel kilit yok; uygulama tarafındaki yedek yöntem devreye girer.
+        }
+    }
+
+    /** Sahnenin güç grubunu (yalnızca onu) uyandırır; telefonun kendisi uykuda kalır. */
+    private fun wakeDisplay(kind: Int) {
+        val id = displays[kind]?.display?.displayId ?: return
+        acquireDisplayWakeLock(kind, id)
     }
 
     private fun displayManager(): DisplayManager {
@@ -286,9 +340,12 @@ class ShellService() : Binder() {
         MotionEvent::class.java.getMethod("setDisplayId", Int::class.javaPrimitiveType)
     }
 
-    /** DISPLAY_STAGE -> sahne ekranının gerçek numarası; diğerleri olduğu gibi (0 = telefon). */
-    private fun resolveDisplay(id: Int): Int =
-        if (id == ShellProtocol.DISPLAY_STAGE) appDisplay?.display?.displayId ?: -1 else id
+    /** DISPLAY_STAGE / DISPLAY_MAP -> gerçek ekran numarası; diğerleri olduğu gibi (0 = telefon). */
+    private fun resolveDisplay(id: Int): Int = when (id) {
+        ShellProtocol.DISPLAY_STAGE -> displays[ShellProtocol.KIND_STAGE]?.display?.displayId ?: -1
+        ShellProtocol.DISPLAY_MAP -> displays[ShellProtocol.KIND_MAP]?.display?.displayId ?: -1
+        else -> id
+    }
 
     private fun injectTouch(displayId: Int, action: Int, downTime: Long, xs: FloatArray, ys: FloatArray) {
         if (displayId < 0) return
@@ -358,6 +415,5 @@ class ShellService() : Binder() {
         private const val FLAG_ALWAYS_UNLOCKED = 1 shl 12
         private const val FLAG_TOUCH_FEEDBACK_DISABLED = 1 shl 13
         private const val FLAG_OWN_FOCUS = 1 shl 14
-        private const val FLAG_DEVICE_DISPLAY_GROUP = 1 shl 15
     }
 }

@@ -157,9 +157,10 @@ object AppCatalog {
 
     // --- Ayarlar ---
 
+    /** Araçta uygulama açılınca telefonu kilitle (varsayılan kapalı: telefon özgürce kullanılsın). */
     var autoScreenOff: Boolean
-        get() = prefs.getBoolean("auto_screen_off", true)
-        set(v) { prefs.edit().putBoolean("auto_screen_off", v).apply(); notifyListeners() }
+        get() = prefs.getBoolean("auto_screen_off_v2", false)
+        set(v) { prefs.edit().putBoolean("auto_screen_off_v2", v).apply(); notifyListeners() }
 
     var keepRunningWhenLocked: Boolean
         get() = prefs.getBoolean("keep_running_locked", true)

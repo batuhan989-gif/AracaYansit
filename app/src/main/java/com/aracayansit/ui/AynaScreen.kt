@@ -107,6 +107,8 @@ interface AynaActions {
     fun togglePhoneScreen()
     fun toggleDim()
     fun updateAction()
+    fun logLines(): List<String>
+    fun copyLog()
 }
 
 @Composable
@@ -137,6 +139,7 @@ fun AynaScreen(state: UiState, actions: AynaActions) {
             PermissionsCard(state, actions)
             UpdateCard(state, actions)
             InfoCard()
+            DiagnosticsCard(actions)
             Text(
                 "Ayna  •  Sürüm ${state.versionCode}",
                 style = MaterialTheme.typography.bodySmall,
@@ -327,14 +330,14 @@ private fun PhoneScreenCard(state: UiState, actions: AynaActions) {
         SectionTitle("Telefon ekranı ve pil", Icons.Rounded.Lock)
         SettingSwitch(
             "Telefon kilitlenince araçta devam et",
-            "Güç tuşuyla kilitlediğinizde araçtaki uygulama oynamaya devam eder, telefon kilitli ve karanlık kalır. Gelişmiş mod gerekir.",
+            "Telefonunuzu her zamanki gibi açıp kapatın, mesajlarınıza bakın. Güç tuşuyla kilitlediğinizde araçtaki uygulama oynamaya devam eder. Gelişmiş mod gerekir.",
             state.keepRunningLocked && state.shizukuConnected,
             actions::setKeepRunningLocked,
             enabled = state.shizukuConnected
         )
         SettingSwitch(
-            "Araçta uygulama açılınca telefon ekranını kapat",
-            "Pil tasarrufu: telefonun ekranı söner, araçta görüntü sürer. Telefonu kullanmak için güç tuşuna basın. Gelişmiş mod gerekir.",
+            "Araçtan uygulama açınca telefonu kilitle",
+            "Pil tasarrufu: araç ekranından bir uygulama açtığınızda telefon kendiliğinden kilitlenir, araçta görüntü sürer. Gelişmiş mod gerekir.",
             state.autoScreenOff && state.shizukuConnected,
             actions::setAutoScreenOff,
             enabled = state.shizukuConnected
@@ -473,12 +476,49 @@ private fun UpdateCard(state: UiState, actions: AynaActions) {
 }
 
 @Composable
+private fun DiagnosticsCard(actions: AynaActions) {
+    var open by remember { mutableStateOf(false) }
+    GlassCard {
+        SectionTitle("Tanılama", Icons.Rounded.Settings) {
+            Text(
+                if (open) "Gizle" else "Göster",
+                style = MaterialTheme.typography.labelLarge,
+                color = AynaColors.Lavender,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { open = !open }.padding(6.dp)
+            )
+        }
+        Text(
+            "Bir sorun olursa bu günlüğü kopyalayıp gönderin; ne olduğunu hemen görebilirim.",
+            style = MaterialTheme.typography.bodySmall,
+            color = AynaColors.TextMuted
+        )
+        if (open) {
+            Spacer(Modifier.height(10.dp))
+            val lines = remember(open) { actions.logLines().takeLast(60).reversed() }
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0x22000000))
+                    .padding(10.dp)
+            ) {
+                if (lines.isEmpty()) Text("Henüz kayıt yok.", style = MaterialTheme.typography.bodySmall, color = AynaColors.TextMuted)
+                lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = AynaColors.TextMuted) }
+            }
+            Spacer(Modifier.height(10.dp))
+            SoftButton("Günlüğü kopyala", actions::copyLog, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
 private fun InfoCard() {
     GlassCard {
         SectionTitle("Bilmeniz gerekenler", Icons.Rounded.Info)
         Bullet("Netflix, Disney+, HBO Max, beIN, Exxen, BluTV, Gain ve Tabii gibi uygulamalar içeriklerini kopya korumasıyla oynatır. Bu uygulamalarda video araç ekranında siyah görünebilir; bu sistemin bir kuralıdır. YouTube, Spotify ve IPTV oynatıcılar sorunsuz çalışır.")
         Bullet("Güvenliğiniz için videoları yalnızca araç park hâlindeyken izleyin.", AynaColors.Amber)
-        Bullet("Ses, Android Auto üzerinden aracın hoparlörlerinden gelir.")
+        Bullet("Ses, Android Auto üzerinden aracın hoparlörlerinden gelir. Instagram, telefon sessiz ya da titreşim modundayken videoları sessiz başlatır: telefonu sesli moda alın ya da videodaki hoparlör simgesine dokunun.")
+        Bullet("Harita: araçta Menü → Harita. Sağ alttaki + / − ile büyütüp küçültün, ✥ yanındaki ok ile köşeye taşıyın. Tekrar Harita'ya basınca gizlenir.")
         Bullet("Araç ekranında sağ alttaki kaydırma (✥) düğmesine basınca sürükleyerek kaydırabilirsiniz.")
     }
 }
