@@ -40,6 +40,7 @@ object AppCatalog {
 
     private const val PREFS = "ayna"
     private const val KEY_FAVORITES = "favorites"
+    private const val KEY_WEB_ADDED = "web_shortcuts_added_v1"
 
     /** Varsayılan sıra: kullanıcının istediği sırayla, etikete göre eşleşir. */
     private val DEFAULT_PATTERNS = listOf(
@@ -126,7 +127,21 @@ object AppCatalog {
         val saved = prefs.getString(KEY_FAVORITES, null)
         if (saved != null) {
             val byPackage = installed.associateBy { it.packageName }
-            return saved.split(',').filter { it.isNotBlank() }.mapNotNull { byPackage[it] }
+            val ids = saved.split(',').filter { it.isNotBlank() }.toMutableList()
+            // Yeni gelen web kısayollarını, düzenlenmiş listeye de bir kez ekle (Netflix'in hemen yanına).
+            if (!prefs.getBoolean(KEY_WEB_ADDED, false)) {
+                prefs.edit().putBoolean(KEY_WEB_ADDED, true).apply()
+                var changed = false
+                for ((info, nativePkg) in WEB_SHORTCUTS) {
+                    val id = info.first
+                    if (id in ids || byPackage[id] == null) continue
+                    val at = ids.indexOf(nativePkg)
+                    if (at >= 0) ids.add(at + 1, id) else ids.add(0, id)
+                    changed = true
+                }
+                if (changed) prefs.edit().putString(KEY_FAVORITES, ids.joinToString(",")).apply()
+            }
+            return ids.mapNotNull { byPackage[it] }
         }
         return defaultFavorites(installed)
     }
