@@ -87,8 +87,7 @@ object Updater {
         val appContext = context.applicationContext
         executor.execute {
             val result = runCatching {
-                if (ShellClient.isConnected) installWithShizuku(appContext, release, onProgress)
-                else saveToDownloads(appContext, release, onProgress)
+                saveToDownloads(appContext, release, onProgress)
             }
             main.post { onDone(result) }
         }

@@ -222,7 +222,7 @@ class MainActivity : ComponentActivity(), AynaActions {
             result.onSuccess { release ->
                 pendingRelease = release
                 if (release != null) {
-                    val how = if (ShellClient.isConnected) "GÜNCELLE (TEK DOKUNUŞ)" else "YENİ SÜRÜMÜ İNDİR"
+                    val how = "YENİ SÜRÜMÜ İNDİR"
                     setUpdate(
                         "Yeni sürüm var: ${release.versionCode}" + if (release.notes.isNotBlank()) "\n${release.notes.trim()}" else "",
                         how, false
@@ -250,8 +250,8 @@ class MainActivity : ComponentActivity(), AynaActions {
                         is Updater.Outcome.Installed ->
                             setUpdate("Kuruldu. Ayna yeniden açılıyor…", busy = false)
                         is Updater.Outcome.Downloaded -> setUpdate(
-                            "İndirildi: İndirilenler/${outcome.fileName}\nAndroid Auto'da görünmesi için bu dosyayı UnknownAuto ile kurun " +
-                                "(normal kurulumda uygulama Android Auto'dan kaybolur).",
+                            "İndirildi: İndirilenler/${outcome.fileName}\nBu dosyayı UnknownAuto ile kurun; " +
+                                "başka yolla kurulursa Ayna Android Auto'da görünmez.",
                             busy = false
                         )
                     }

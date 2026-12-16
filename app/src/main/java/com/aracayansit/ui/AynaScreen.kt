@@ -387,7 +387,6 @@ private fun AdvancedCard(state: UiState, actions: AynaActions) {
         Bullet("Uygulamalar araç ekranında yatay ve tam boy açılır, telefonda başka iş yapabilirsiniz.")
         Bullet("Araç ekranına dokunarak uygulamaları kullanırsınız; \"Geri\" düğmesi çalışır.")
         Bullet("Telefon kilitliyken ve ekranı kapalıyken araçta oynatma sürer.")
-        Bullet("Güncellemeler tek dokunuşla, Android Auto'da görünür kalacak şekilde kurulur.")
         if (!state.shizukuConnected) {
             Spacer(Modifier.height(14.dp))
             GradientButton(
