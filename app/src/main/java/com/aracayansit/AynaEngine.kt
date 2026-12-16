@@ -420,6 +420,11 @@ object AynaEngine {
     /** 0 sağ-alt, 1 sol-alt, 2 sol-üst, 3 sağ-üst */
     private var mapCorner = 0
     private var mapScale = 1f
+    /** Haritalar'ın başlatma bileşeni (pencereye geri getirmek için). */
+    private var mapComponent: String? = null
+    /** Harita penceresi boş mu (Haritalar telefona taşınmış olabilir)? Çizim iş parçacığı yazar. */
+    @Volatile private var mapEmpty = false
+
     /** Son dokunuş harita penceresine miydi? (Kaydırma o zaman haritayı kaydırır.) */
     @Volatile private var lastTouchOnMap = false
 
@@ -435,7 +440,7 @@ object AynaEngine {
             return@onMain
         }
         isMapVisible = !isMapVisible
-        if (!isMapVisible) lastTouchOnMap = false
+        if (!isMapVisible) lastTouchOnMap = false else relaunchMap()
         AynaLog.log(if (isMapVisible) "Harita gösterildi" else "Harita gizlendi")
         requestDraw()
         notifyListeners()
@@ -449,6 +454,7 @@ object AynaEngine {
         }
         mapScale = 1f
         mapCorner = 0
+        mapComponent = component.flattenToShortString()
         layoutMapRect()
         val r = mapRectCopy()
         val w = even(r.width().toInt())
@@ -491,6 +497,67 @@ object AynaEngine {
         notifyListeners()
     }
 
+    /**
+     * Haritalar telefondan açılınca Android onu bu pencereden alıp telefona taşır.
+     * Bu, haritayı yeniden pencereye getirir.
+     */
+    private fun relaunchMap() {
+        val component = mapComponent ?: return
+        if (!isMapOpen) return
+        shell.execute {
+            try {
+                ShellClient.startActivity(ShellProtocol.KIND_MAP, component)
+                AynaLog.log("Harita pencereye geri getirildi")
+            } catch (e: Exception) {
+                AynaLog.log("Harita geri getirilemedi: ${e.message}")
+            }
+        }
+    }
+
+    /** Haritanın içinde yakınlaştır / uzaklaştır (Google Haritalar hareketleriyle). */
+    private fun mapZoom(zoomIn: Boolean) {
+        if (mapW <= 0 || mapH <= 0) return
+        val cx = mapW / 2f
+        val cy = mapH / 2f
+        val d = minOf(mapW, mapH) * 0.12f
+        val pointer1 = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+        shell.execute {
+            try {
+                if (zoomIn) {
+                    // Çift dokunma: yakınlaştır
+                    repeat(2) {
+                        val t = SystemClock.uptimeMillis()
+                        ShellClient.touch(ShellProtocol.DISPLAY_MAP, MotionEvent.ACTION_DOWN, t, floatArrayOf(cx), floatArrayOf(cy))
+                        ShellClient.touch(ShellProtocol.DISPLAY_MAP, MotionEvent.ACTION_UP, t, floatArrayOf(cx), floatArrayOf(cy))
+                        Thread.sleep(80)
+                    }
+                } else {
+                    // İki parmakla tek dokunma: uzaklaştır
+                    val t = SystemClock.uptimeMillis()
+                    val xs = floatArrayOf(cx - d, cx + d)
+                    val ys = floatArrayOf(cy, cy)
+                    ShellClient.touch(ShellProtocol.DISPLAY_MAP, MotionEvent.ACTION_DOWN, t, floatArrayOf(xs[0]), floatArrayOf(ys[0]))
+                    ShellClient.touch(ShellProtocol.DISPLAY_MAP, MotionEvent.ACTION_POINTER_DOWN or pointer1, t, xs, ys)
+                    Thread.sleep(60)
+                    ShellClient.touch(ShellProtocol.DISPLAY_MAP, MotionEvent.ACTION_POINTER_UP or pointer1, t, xs, ys)
+                    ShellClient.touch(ShellProtocol.DISPLAY_MAP, MotionEvent.ACTION_UP, t, floatArrayOf(xs[0]), floatArrayOf(ys[0]))
+                }
+            } catch (e: Exception) {
+                AynaLog.log("Harita yakınlaştırılamadı: ${e.message}")
+            }
+        }
+    }
+
+    /** Harita penceresinin içindeki + / − düğmelerinin yeri (araç ekranı koordinatları). */
+    private fun mapZoomButtons(r: RectF): Pair<RectF, RectF> {
+        val size = (minOf(r.width(), r.height()) * 0.15f).coerceIn(34f, 76f)
+        val gap = size * 0.25f
+        val left = r.left + size * 0.35f
+        val zoomIn = RectF(left, r.centerY() - gap / 2f - size, left + size, r.centerY() - gap / 2f)
+        val zoomOut = RectF(left, r.centerY() + gap / 2f, left + size, r.centerY() + gap / 2f + size)
+        return zoomIn to zoomOut
+    }
+
     fun mapBigger() = onMain { scaleMap(1.2f) }
     fun mapSmaller() = onMain { scaleMap(1f / 1.2f) }
 
@@ -514,8 +581,8 @@ object AynaEngine {
     private fun layoutMapRect() {
         var area = synchronized(surfaceLock) { Rect(visibleArea) }
         if (area.isEmpty) area = Rect(0, 0, carWidth, carHeight)
-        val w = (area.width() * 0.36f * mapScale).coerceAtMost(area.width() * 0.96f)
-        val h = (area.height() * 0.56f * mapScale).coerceAtMost(area.height() * 0.86f)
+        val w = (area.width() * 0.42f * mapScale).coerceAtMost(area.width() * 0.96f)
+        val h = (area.height() * 0.62f * mapScale).coerceAtMost(area.height() * 0.86f)
         val m = minOf(area.width(), area.height()) * 0.03f
         val topMargin = area.height() * 0.12f // sağ üstteki "Menü" düğmesine yer bırak
         val left = if (mapCorner == 0 || mapCorner == 3) area.right - m - w else area.left + m
@@ -733,6 +800,7 @@ object AynaEngine {
 
     private fun onSystemScreenOff() {
         isPhoneInteractive = false
+        if (isMapOpen) main.postDelayed({ relaunchMap() }, 1200)
         AynaLog.log("Telefon ekranı kapandı (sahne: ${if (isStageActive) "açık" else "kapalı"})")
         if (isPhoneScreenOff && !pendingPanelOff) {
             // Panel karartılmışken güç tuşu: kullanıcı telefonu kullanmak istiyor.
@@ -845,7 +913,13 @@ object AynaEngine {
             val r = mapRectCopy()
             if (r.contains(x, y) && r.width() > 0f) {
                 lastTouchOnMap = true
-                tap(ShellProtocol.DISPLAY_MAP, (x - r.left) * mapW / r.width(), (y - r.top) * mapH / r.height())
+                val (zoomIn, zoomOut) = mapZoomButtons(r)
+                when {
+                    zoomIn.contains(x, y) -> mapZoom(true)
+                    zoomOut.contains(x, y) -> mapZoom(false)
+                    mapEmpty -> relaunchMap()
+                    else -> tap(ShellProtocol.DISPLAY_MAP, (x - r.left) * mapW / r.width(), (y - r.top) * mapH / r.height())
+                }
                 requestDraw()
                 return@onMain
             }
@@ -1050,15 +1124,38 @@ object AynaEngine {
     private fun onMapFrame(reader: ImageReader) {
         val image = try { reader.acquireLatestImage() } catch (_: Exception) { null } ?: return
         try {
-            mapBitmap = copyToBitmap(image, mapBitmap)
+            val bmp = copyToBitmap(image, mapBitmap)
+            mapBitmap = bmp
             mapFrameW = image.width
             mapFrameH = image.height
+            mapEmpty = looksEmpty(bmp, image.width, image.height)
         } catch (e: Exception) {
             Log.w(TAG, "Harita karesi kopyalanamadı", e)
         } finally {
             image.close()
         }
         if (isMapVisible) drawFrame()
+    }
+
+    /** Kare neredeyse tamamen siyahsa pencere boştur (Haritalar başka yere taşınmış). */
+    private fun looksEmpty(bmp: Bitmap, w: Int, h: Int): Boolean {
+        if (w < 4 || h < 4) return true
+        val points = listOf(0.2f to 0.2f, 0.5f to 0.5f, 0.8f to 0.3f, 0.3f to 0.8f, 0.7f to 0.7f, 0.5f to 0.15f)
+        return points.all { (fx, fy) ->
+            val c = bmp.getPixel((w * fx).toInt(), (h * fy).toInt())
+            Color.red(c) < 14 && Color.green(c) < 14 && Color.blue(c) < 14
+        }
+    }
+
+    private val mapButtonPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(235, 255, 255, 255) }
+    private val mapButtonShadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(70, 0, 0, 0) }
+    private val mapGlyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(60, 64, 67)
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val mapHintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textAlign = Paint.Align.CENTER
     }
 
     /** Harita penceresini her şeyin üstüne çizer: yuvarlak köşe, gölge, ince çerçeve. */
@@ -1077,6 +1174,24 @@ object AynaEngine {
             canvas.drawBitmap(bmp, Rect(0, 0, mapFrameW, mapFrameH), r, bitmapPaint)
         } else {
             canvas.drawRect(r, mapPlaceholderPaint)
+        }
+        if (bmp == null || mapEmpty) {
+            mapHintPaint.textSize = (r.height() * 0.075f).coerceAtLeast(14f)
+            canvas.drawText("Harita telefonda açık", r.centerX(), r.centerY() - mapHintPaint.textSize * 0.3f, mapHintPaint)
+            mapHintPaint.textSize *= 0.8f
+            canvas.drawText("Geri getirmek için dokunun", r.centerX(), r.centerY() + mapHintPaint.textSize * 1.2f, mapHintPaint)
+        } else {
+            // Yakınlaştır / uzaklaştır düğmeleri
+            val (zoomIn, zoomOut) = mapZoomButtons(r)
+            for ((rect, plus) in listOf(zoomIn to true, zoomOut to false)) {
+                val rad = rect.width() / 2f
+                canvas.drawCircle(rect.centerX(), rect.centerY() + rad * 0.08f, rad, mapButtonShadow)
+                canvas.drawCircle(rect.centerX(), rect.centerY(), rad, mapButtonPaint)
+                mapGlyphPaint.strokeWidth = rad * 0.16f
+                val g = rad * 0.45f
+                canvas.drawLine(rect.centerX() - g, rect.centerY(), rect.centerX() + g, rect.centerY(), mapGlyphPaint)
+                if (plus) canvas.drawLine(rect.centerX(), rect.centerY() - g, rect.centerX(), rect.centerY() + g, mapGlyphPaint)
+            }
         }
         canvas.restore()
         mapBorderPaint.strokeWidth = if (lastTouchOnMap) maxOf(3f, r.width() * 0.008f) else maxOf(1.5f, r.width() * 0.004f)

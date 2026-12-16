@@ -193,8 +193,8 @@ class AynaCarScreen(carContext: CarContext) : Screen(carContext) {
             // Sağ alt: kaydırma (✥) ve harita açıksa büyüt / küçült / taşı.
             val mapStrip = ActionStrip.Builder().addAction(Action.PAN)
             if (mapShown) {
-                mapStrip.addAction(iconAction(R.drawable.ic_act_plus) { AynaEngine.mapBigger() })
-                mapStrip.addAction(iconAction(R.drawable.ic_act_minus) { AynaEngine.mapSmaller() })
+                mapStrip.addAction(iconAction(R.drawable.ic_act_expand) { AynaEngine.mapBigger() })
+                mapStrip.addAction(iconAction(R.drawable.ic_act_collapse) { AynaEngine.mapSmaller() })
                 mapStrip.addAction(iconAction(R.drawable.ic_act_move) { AynaEngine.mapMove() })
             }
             builder.setMapActionStrip(mapStrip.build())

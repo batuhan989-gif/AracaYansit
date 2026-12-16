@@ -517,7 +517,8 @@ private fun InfoCard() {
         Bullet("Netflix, Disney+, HBO Max, beIN, Exxen, BluTV, Gain ve Tabii gibi uygulamalar içeriklerini kopya korumasıyla oynatır. Bu uygulamalarda video araç ekranında siyah görünebilir; bu sistemin bir kuralıdır. YouTube, Spotify ve IPTV oynatıcılar sorunsuz çalışır.")
         Bullet("Güvenliğiniz için videoları yalnızca araç park hâlindeyken izleyin.", AynaColors.Amber)
         Bullet("Ses, Android Auto üzerinden aracın hoparlörlerinden gelir. Instagram, telefon sessiz ya da titreşim modundayken videoları sessiz başlatır: telefonu sesli moda alın ya da videodaki hoparlör simgesine dokunun.")
-        Bullet("Harita: araçta Menü → Harita. Sağ alttaki + / − ile büyütüp küçültün, ✥ yanındaki ok ile köşeye taşıyın. Tekrar Harita'ya basınca gizlenir.")
+        Bullet("Harita: araçta Menü → Harita. Pencerenin içindeki + / − haritayı yakınlaştırır. Sağ alttaki düğmelerle pencereyi büyütün, küçültün ya da köşeye taşıyın. Tekrar Harita'ya basınca gizlenir.")
+        Bullet("Telefondan Google Haritalar'ı açarsanız harita telefona geçer; telefonu kilitleyince ya da araçtaki pencereye dokununca geri gelir.")
         Bullet("Araç ekranında sağ alttaki kaydırma (✥) düğmesine basınca sürükleyerek kaydırabilirsiniz.")
     }
 }
